@@ -26,7 +26,6 @@ export const useInitUser = () => {
 
       try {
         const res = await axiosInstance.get("/user/getUser");
-        console.log(res, "test");
 
         setUser(res.data);
       } catch (err) {

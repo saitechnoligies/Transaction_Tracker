@@ -19,8 +19,7 @@ export const setupInterceptors = (getToken) => {
         config.headers.Authorization = `Bearer ${token}`;
       }
 
-      // ✅ Debug log (safe)
-      console.log("Axios request config:", config.url, config.baseURL);
+      
 
       return config;
     },
