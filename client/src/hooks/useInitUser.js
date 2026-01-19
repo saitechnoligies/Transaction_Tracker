@@ -8,7 +8,6 @@ export const useInitUser = () => {
   const { user, setUser, setLoading } = useUser();
 
   useEffect(() => {
-    console.log("test");
 
     if (!isLoaded) return; // ⛔ wait for Clerk
 

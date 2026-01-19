@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { useParams, useNavigate } from "react-router-dom";
-// import axiosInstance from "../../api/axiosInstance";
 import Input from "../Input";
 import Select from "../Select";
 import axiosInstance from "../../apis/axiosInstance";
