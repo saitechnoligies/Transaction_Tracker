@@ -1,0 +1,146 @@
+import express from "express";
+import { requireAuth } from "@clerk/express";
+import Tender from "../models/TenderSchema.js";
+
+const TenderApp = express.Router();
+
+/**
+ * ➕ Create new tender
+ * Status = ACTIVE (system controlled)
+ */
+TenderApp.post("/newtender", requireAuth(), async (req, res) => {
+  try {
+    const { userId } = req.auth();
+
+    const tender = await Tender.create({
+      ...req.body,
+      ownerId: userId,
+      status: "ACTIVE",
+    });
+
+    res.status(201).json(tender);
+  } catch (err) {
+    console.error("Create tender error:", err);
+    res.status(500).json({ message: "Failed to create tender" });
+  }
+});
+
+/**
+ * 📄 Get all tenders (user owned)
+ */
+TenderApp.get("/", requireAuth(), async (req, res) => {
+  try {
+    const { userId } = req.auth();
+
+    const tenders = await Tender.find({ ownerId: userId }).sort({
+      createdAt: -1,
+    });
+
+    res.json(tenders);
+  } catch (err) {
+    console.error("Fetch tenders error:", err);
+    res.status(500).json({ message: "Failed to fetch tenders" });
+  }
+});
+
+/**
+ * 📄 Get single tender
+ */
+TenderApp.get("/:id", requireAuth(), async (req, res) => {
+  try {
+    const { userId } = req.auth();
+
+    const tender = await Tender.findOne({
+      _id: req.params.id,
+      ownerId: userId,
+    });
+
+    if (!tender) {
+      return res.status(404).json({ message: "Tender not found" });
+    }
+
+    res.json(tender);
+  } catch (err) {
+    console.error("Fetch tender error:", err);
+    res.status(500).json({ message: "Failed to fetch tender" });
+  }
+});
+
+/**
+ * ✏️ Update tender details (NOT status)
+ */
+TenderApp.put("/:id", requireAuth(), async (req, res) => {
+  try {
+    const { userId } = req.auth();
+
+    // ❗ Do NOT allow status manipulation here
+    const { status, ownerId, completedAt, ...safeBody } = req.body;
+
+    const tender = await Tender.findOneAndUpdate(
+      { _id: req.params.id, ownerId: userId },
+      safeBody,
+      { new: true, runValidators: true },
+    );
+
+    if (!tender) {
+      return res.status(404).json({ message: "Tender not found" });
+    }
+
+    res.json(tender);
+  } catch (err) {
+    console.error("Update tender error:", err);
+    res.status(500).json({ message: "Failed to update tender" });
+  }
+});
+
+/**
+ * ✅ Mark tender as completed (business action)
+ */
+TenderApp.patch("/:id/complete", requireAuth(), async (req, res) => {
+  try {
+    const { userId } = req.auth();
+
+    const tender = await Tender.findOneAndUpdate(
+      { _id: req.params.id, ownerId: userId, status: "ACTIVE" },
+      { status: "COMPLETED", completedAt: new Date() },
+      { new: true },
+    );
+
+    if (!tender) {
+      return res.status(404).json({
+        message: "Tender not found or already completed",
+      });
+    }
+
+    res.json(tender);
+  } catch (err) {
+    console.error("Complete tender error:", err);
+    res.status(500).json({ message: "Failed to complete tender" });
+  }
+});
+
+/**
+ * ❌ Soft delete / archive tender
+ */
+TenderApp.delete("/:id", requireAuth(), async (req, res) => {
+  try {
+    const { userId } = req.auth();
+
+    const tender = await Tender.findOneAndUpdate(
+      { _id: req.params.id, ownerId: userId },
+      { isArchived: true },
+      { new: true },
+    );
+
+    if (!tender) {
+      return res.status(404).json({ message: "Tender not found" });
+    }
+
+    res.json({ message: "Tender archived successfully" });
+  } catch (err) {
+    console.error("Delete tender error:", err);
+    res.status(500).json({ message: "Failed to archive tender" });
+  }
+});
+
+export default TenderApp;
