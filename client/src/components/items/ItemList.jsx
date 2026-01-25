@@ -58,11 +58,11 @@ function ItemList() {
                   key={item._id}
                   className="border rounded-xl p-4 shadow-sm bg-gray-50"
                 >
-                  <h2 className="font-semibold break-words">
+                  <h2 className="font-semibold wrap-break-word">
                     {item.itemName}
                   </h2>
 
-                  <p className="text-sm text-gray-600 mt-1 break-words">
+                  <p className="text-sm text-gray-600 mt-1 wrap-break-word">
                     Code: {item.itemCode}
                   </p>
 
@@ -111,11 +111,11 @@ function ItemList() {
                 <tbody>
                   {items.map(item => (
                     <tr key={item._id} className="border-t">
-                      <td className="p-3 break-words">
+                      <td className="p-3 wrap-break-word">
                         {item.itemName}
                       </td>
 
-                      <td className="p-3 text-center break-words">
+                      <td className="p-3 text-center wrap-break-word">
                         {item.itemCode}
                       </td>
 

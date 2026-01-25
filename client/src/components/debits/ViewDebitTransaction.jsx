@@ -161,7 +161,7 @@ function ViewDebitTransaction() {
               <button
                 onClick={handleSettle}
                 disabled={payAmount <= 0}
-                className="w-full sm:w-auto px-6 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl disabled:opacity-50"
+                className="w-full sm:w-auto px-6 py-2 bg-linear-to-r from-blue-600 to-indigo-600 text-white rounded-xl disabled:opacity-50"
               >
                 Settle Payment
               </button>
@@ -264,7 +264,7 @@ function ViewDebitTransaction() {
 const Detail = ({ label, children }) => (
   <div>
     <p className="text-xs text-gray-500 mb-1">{label}</p>
-    <p className="font-medium text-gray-800 break-words">{children}</p>
+    <p className="font-medium text-gray-800 wrap-break-word">{children}</p>
   </div>
 );
 

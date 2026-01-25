@@ -179,7 +179,7 @@ function AddDebitTransaction() {
 
           {/* Submit */}
           <div className="flex justify-end">
-            <button className="w-full sm:w-auto px-8 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl">
+            <button className="w-full sm:w-auto px-8 py-2 bg-linear-to-r from-blue-600 to-indigo-600 text-white rounded-xl">
               Save Transaction
             </button>
           </div>

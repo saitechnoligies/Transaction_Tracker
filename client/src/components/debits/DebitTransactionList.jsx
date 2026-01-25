@@ -71,7 +71,7 @@ function DebitTransactionList() {
                     className="border rounded-xl p-4 bg-gray-50 shadow-sm"
                   >
                     <div className="flex justify-between items-start">
-                      <h2 className="font-semibold break-words">
+                      <h2 className="font-semibold wrap-break-word">
                         {t.itemName || t.itemId?.itemName || "Unnamed Item"}
                       </h2>
                       <StatusPill status={t.paymentStatus} />
@@ -147,15 +147,15 @@ function DebitTransactionList() {
                           {new Date(t.transactionDate).toLocaleDateString()}
                         </td>
 
-                        <td className="p-3 font-medium break-words">
+                        <td className="p-3 font-medium wrap-break-word">
                           {t.itemName || t.itemId?.itemName || "Unnamed Item"}
                         </td>
 
-                        <td className="p-3 break-words">
+                        <td className="p-3 wrap-break-word">
                           {t.vendorId?.name || "Vendor not available"}
                         </td>
 
-                        <td className="p-3 break-words">
+                        <td className="p-3 wrap-break-word">
                           {t.tenderId?.workName || "General Expense"}
                         </td>
 

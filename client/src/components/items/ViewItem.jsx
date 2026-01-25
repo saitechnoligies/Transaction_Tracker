@@ -27,7 +27,7 @@ function ViewItem() {
           </div>
         ) : (
           <>
-            <h1 className="text-xl sm:text-2xl font-semibold mb-6 break-words">
+            <h1 className="text-xl sm:text-2xl font-semibold mb-6 wrap-break-word">
               {item.itemName}
             </h1>
 
@@ -36,7 +36,7 @@ function ViewItem() {
 
               <div className="bg-gray-50 p-4 rounded-lg">
                 <p className="text-sm text-gray-500">Code</p>
-                <p className="font-medium break-words">
+                <p className="font-medium wrap-break-word">
                   {item.itemCode}
                 </p>
               </div>
