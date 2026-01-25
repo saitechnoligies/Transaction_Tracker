@@ -18,7 +18,11 @@ const menuSections = [
     collapsible: true,
     items: [
       { label: "Debit Transactions", path: "/transactions/debit", icon: "➖" },
-      { label: "Credit / Payments", path: "/transactions/credit/list", icon: "➕" },
+      {
+        label: "Credit / Payments",
+        path: "/transactions/credit/list",
+        icon: "➕",
+      },
     ],
   },
   {
@@ -31,7 +35,7 @@ const menuSections = [
 ];
 
 function Sidebar() {
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
   const [openSection, setOpenSection] = useState("Transactions");
 
   return (
@@ -43,9 +47,7 @@ function Sidebar() {
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-4 border-b border-gray-100">
         {isOpen && (
-          <h1 className="text-base font-semibold text-gray-800">
-            Tracker
-          </h1>
+          <h1 className="text-base font-semibold text-gray-800">Tracker</h1>
         )}
 
         <button
@@ -58,7 +60,6 @@ function Sidebar() {
 
       {/* Menu */}
       <nav className="flex-1 overflow-y-auto py-4 space-y-6">
-
         {menuSections.map((section) => {
           const isCollapsible = section.collapsible;
           const isExpanded = openSection === section.title;
