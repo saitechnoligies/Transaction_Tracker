@@ -7,32 +7,93 @@ function ViewTender() {
   const [tender, setTender] = useState(null);
 
   useEffect(() => {
-    axiosInstance.get(`/tender/${id}`).then((res) => setTender(res.data));
+    axiosInstance
+      .get(`/tender/${id}`)
+      .then((res) => setTender(res.data));
   }, [id]);
 
-  if (!tender) return <p className="p-6">Loading...</p>;
-
   return (
-    <div className="min-h-screen bg-gray-100 p-6 flex justify-center">
-      <div className="bg-white max-w-3xl w-full rounded-2xl shadow-xl p-6">
-        <h1 className="text-2xl font-semibold mb-4">
-          {tender.workName}
-        </h1>
+    <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
+      <div className="bg-white max-w-3xl w-full rounded-2xl shadow-xl p-4 sm:p-6">
 
-        <div className="grid grid-cols-2 gap-4">
-          <p><strong>Department:</strong> {tender.department}</p>
-          <p><strong>Notice No:</strong> {tender.tenderNoticeNo}</p>
-          <p><strong>Place:</strong> {tender.placeOfWork}</p>
-          <p><strong>Date:</strong> {new Date(tender.tenderDate).toDateString()}</p>
-          <p><strong>Value:</strong> ₹ {tender.workValue}</p>
-          <p><strong>Status:</strong> {tender.status}</p>
-        </div>
+        {!tender ? (
+          /* Skeleton */
+          <div className="animate-pulse space-y-4">
+            <div className="h-6 bg-gray-300 rounded w-1/2"></div>
+            {[...Array(6)].map((_, i) => (
+              <div key={i} className="h-4 bg-gray-200 rounded w-2/3"></div>
+            ))}
+            <div className="h-8 bg-gray-300 rounded w-32 mt-6"></div>
+          </div>
+        ) : (
+          <>
+            <h1 className="text-xl sm:text-2xl font-semibold mb-6 wrap-break-word">
+              {tender.workName}
+            </h1>
 
-        <div className="flex justify-end mt-6">
-          <Link to="/tenders" className="text-blue-600">
-            ← Back to Tenders
-          </Link>
-        </div>
+            {/* Info Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-gray-800">
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Department</p>
+                <p className="font-medium wrap-break-word">
+                  {tender.department}
+                </p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Notice No</p>
+                <p className="font-medium wrap-break-word">
+                  {tender.tenderNoticeNo}
+                </p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Place</p>
+                <p className="font-medium wrap-break-word">
+                  {tender.placeOfWork}
+                </p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Date</p>
+                <p className="font-medium">
+                  {new Date(tender.tenderDate).toDateString()}
+                </p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Value</p>
+                <p className="font-medium">
+                  ₹ {tender.workValue}
+                </p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Status</p>
+                <span
+                  className={`inline-block mt-1 px-2 py-1 rounded text-xs ${
+                    tender.status === "ACTIVE"
+                      ? "bg-blue-100 text-blue-700"
+                      : "bg-green-100 text-green-700"
+                  }`}
+                >
+                  {tender.status}
+                </span>
+              </div>
+            </div>
+
+            {/* Back Button */}
+            <div className="flex justify-end mt-6">
+              <Link
+                to="/tenders"
+                className="w-full sm:w-auto text-center px-5 py-2 rounded-lg border border-gray-300 hover:bg-gray-100"
+              >
+                ← Back to Tenders
+              </Link>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

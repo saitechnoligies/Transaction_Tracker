@@ -8,7 +8,6 @@ function AddTender() {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-    reset,
   } = useForm();
 
   const navigate = useNavigate();
@@ -17,7 +16,7 @@ function AddTender() {
     try {
       await axiosInstance.post("/tender/newtender", data);
       alert("✅ Tender added successfully");
-      navigate("/tenders"); // ✅ correct route
+      navigate("/tenders");
     } catch (err) {
       console.error(err);
       alert("❌ Failed to add tender");
@@ -25,35 +24,40 @@ function AddTender() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 p-6 flex justify-center">
+    <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
       <div className="bg-white w-full max-w-5xl rounded-2xl shadow-xl">
+
         {/* Header */}
-        <div className="border-b px-8 py-6 flex justify-between items-start">
+        <div className="border-b px-4 sm:px-8 py-4 sm:py-6 flex flex-col sm:flex-row justify-between sm:items-start gap-4">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-800">Add Tender</h1>
-            <p className="text-sm text-gray-500 mt-1">
+            <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">
+              Add Tender
+            </h1>
+            <p className="text-xs sm:text-sm text-gray-500 mt-1">
               Enter tender and work-related details
             </p>
           </div>
 
-          {/* ✅ Return to Tenders */}
-          <Link to="/tenders" className="text-sm text-blue-600 hover:underline">
+          <Link
+            to="/tenders"
+            className="text-sm text-blue-600 hover:underline self-start sm:self-auto"
+          >
             ← Back to Tenders
           </Link>
         </div>
 
         <form
-          className="px-8 py-6 space-y-8"
+          className="px-4 sm:px-8 py-6 space-y-8"
           onSubmit={handleSubmit(onSubmit)}
           noValidate
         >
           {/* Tender Info */}
           <section>
-            <h2 className="text-lg font-medium text-gray-700 mb-4">
+            <h2 className="text-base sm:text-lg font-medium text-gray-700 mb-4">
               Tender Information
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <Input
                 label="Department"
                 name="department"
@@ -102,11 +106,11 @@ function AddTender() {
 
           {/* Financial Details */}
           <section>
-            <h2 className="text-lg font-medium text-gray-700 mb-4">
+            <h2 className="text-base sm:text-lg font-medium text-gray-700 mb-4">
               Financial Details
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
               <Input
                 label="Tender Percentage (%)"
                 name="tenderPercentage"
@@ -135,12 +139,11 @@ function AddTender() {
           </section>
 
           {/* Actions */}
-          <div className="flex justify-end gap-4 pt-4">
-            {/* ✅ Cancel / Return */}
+          <div className="flex flex-col sm:flex-row justify-end gap-4 pt-4">
             <button
               type="button"
               onClick={() => navigate("/tenders")}
-              className="px-6 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100"
+              className="w-full sm:w-auto px-6 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100"
             >
               Cancel
             </button>
@@ -148,7 +151,7 @@ function AddTender() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow disabled:opacity-60"
+              className="w-full sm:w-auto px-6 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 shadow disabled:opacity-60"
             >
               {isSubmitting ? "Saving..." : "Save Tender"}
             </button>

@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import axiosInstance from "../../apis/axiosInstance";
@@ -7,13 +6,10 @@ function ViewDebitTransaction() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  /* ---------------- State ---------------- */
   const [tx, setTx] = useState(null);
   const [credits, setCredits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [payAmount, setPayAmount] = useState(0);
-
-  /* ---------------- Fetch Data ---------------- */
 
   useEffect(() => {
     Promise.all([
@@ -27,24 +23,14 @@ function ViewDebitTransaction() {
 
         const paid = txData.paidAmount || 0;
         const balance = Math.max(txData.grandTotal - paid, 0);
-
-        setPayAmount(balance); // ✅ ONE-TIME initialization
+        setPayAmount(balance);
       })
       .finally(() => setLoading(false));
   }, [id]);
 
-  /* ---------------- Derived Values ---------------- */
   const paid = tx?.paidAmount || 0;
   const balance = tx ? Math.max(tx.grandTotal - paid, 0) : 0;
 
-  /* ---------------- Sync Default Pay Amount ---------------- */
-  // useEffect(() => {
-  //   if (balance > 0) {
-  //     setPayAmount(balance);
-  //   }
-  // }, [balance]);
-
-  /* ---------------- Actions ---------------- */
   const handleSettle = () => {
     if (payAmount <= 0 || payAmount > balance) {
       alert("Invalid payment amount");
@@ -53,12 +39,7 @@ function ViewDebitTransaction() {
 
     navigate("/transactions/credit/pay", {
       state: {
-        selected: [
-          {
-            ...tx,
-            payNow: payAmount,
-          },
-        ],
+        selected: [{ ...tx, payNow: payAmount }],
         filters: {
           vendorId: tx.vendorId?._id,
           tenderId: tx.tenderId?._id,
@@ -68,7 +49,6 @@ function ViewDebitTransaction() {
     });
   };
 
-  /* ---------------- Loading / Error ---------------- */
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-gray-500">
@@ -85,31 +65,31 @@ function ViewDebitTransaction() {
     );
   }
 
-  /* ---------------- UI ---------------- */
   return (
-    <div className="min-h-screen bg-gray-100 p-6 flex justify-center">
+    <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
       <div className="bg-white max-w-5xl w-full rounded-2xl shadow-xl space-y-6">
+
         {/* Header */}
-        <div className="border-b px-8 py-6 flex justify-between items-center">
+        <div className="border-b px-4 sm:px-8 py-4 sm:py-6 flex flex-col sm:flex-row justify-between sm:items-center gap-4">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-800">
+            <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">
               Debit Transaction Details
             </h1>
-            <p className="text-sm text-gray-500">
+            <p className="text-xs sm:text-sm text-gray-500">
               Complete view of debit and its settlements
             </p>
           </div>
 
           <Link
             to="/transactions/debit"
-            className="text-blue-600 hover:underline"
+            className="text-blue-600 hover:underline self-start sm:self-auto"
           >
             ← Back
           </Link>
         </div>
 
         {/* Core Details */}
-        <div className="px-8 grid md:grid-cols-2 gap-6 text-sm">
+        <div className="px-4 sm:px-8 grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
           <Detail label="Item">
             {tx.itemName || tx.itemId?.itemName || "Unnamed Item"}
           </Detail>
@@ -140,12 +120,12 @@ function ViewDebitTransaction() {
         </div>
 
         {/* Financial Summary */}
-        <div className="px-8">
+        <div className="px-4 sm:px-8">
           <h3 className="font-semibold text-gray-700 mb-3">
             Financial Summary
           </h3>
 
-          <div className="grid md:grid-cols-2 gap-4 bg-gray-50 border rounded-xl p-4 text-sm">
+          <div className="grid grid-cols-2 gap-4 bg-gray-50 border rounded-xl p-4 text-sm">
             <CalcRow label="Taxable Amount" value={tx.taxableAmount} />
             <CalcRow label="CGST" value={tx.cgst} />
             <CalcRow label="SGST" value={tx.sgst} />
@@ -161,78 +141,117 @@ function ViewDebitTransaction() {
 
         {/* Settle Payment */}
         {balance > 0 && (
-          <div className="px-8 space-y-2">
-            <label className="block text-sm text-gray-600">Amount to Pay</label>
+          <div className="px-4 sm:px-8 space-y-3">
+            <label className="block text-sm text-gray-600">
+              Amount to Pay
+            </label>
 
-            <input
-              type="number"
-              min={1}
-              max={balance}
-              value={payAmount}
-              onChange={(e) =>
-                setPayAmount(Math.min(Number(e.target.value), balance))
-              }
-              className="border rounded-lg px-3 py-2 w-48"
-            />
+            <div className="flex flex-col sm:flex-row gap-3">
+              <input
+                type="number"
+                min={1}
+                max={balance}
+                value={payAmount}
+                onChange={(e) =>
+                  setPayAmount(Math.min(Number(e.target.value), balance))
+                }
+                className="border rounded-lg px-3 py-2 w-full sm:w-48"
+              />
+
+              <button
+                onClick={handleSettle}
+                disabled={payAmount <= 0}
+                className="w-full sm:w-auto px-6 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl disabled:opacity-50"
+              >
+                Settle Payment
+              </button>
+            </div>
 
             <p className="text-xs text-gray-500">
               Outstanding balance: ₹{balance}
             </p>
-
-            <button
-              onClick={handleSettle}
-              disabled={payAmount <= 0}
-              className="mt-2 px-6 py-2 bg-linear-to-r from-blue-600 to-indigo-600 text-white rounded-xl disabled:opacity-50"
-            >
-              Settle Payment
-            </button>
           </div>
         )}
 
         {/* Payment History */}
-        <div className="px-8 pb-6">
-          <h3 className="font-semibold text-gray-700 mb-3">Payment History</h3>
+        <div className="px-4 sm:px-8 pb-6">
+          <h3 className="font-semibold text-gray-700 mb-3">
+            Payment History
+          </h3>
 
           {credits.length === 0 ? (
             <p className="text-sm text-gray-500">
               No payments recorded for this debit yet.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border rounded-lg text-sm">
-                <thead className="bg-gray-100">
-                  <tr>
-                    <th className="p-3 text-left">Date</th>
-                    <th className="p-3 text-left">Mode</th>
-                    <th className="p-3 text-left">Reference</th>
-                    <th className="p-3 text-right">Paid</th>
-                    <th className="p-3 text-center">Receipt</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {credits.map((c) => (
-                    <tr key={c.creditId}>
-                      <td className="p-3">
-                        {new Date(c.paymentDate).toLocaleDateString()}
-                      </td>
-                      <td className="p-3">{c.paymentMode}</td>
-                      <td className="p-3">{c.referenceNo || "—"}</td>
-                      <td className="p-3 text-right text-green-700 font-semibold">
-                        ₹{c.paidAmount}
-                      </td>
-                      <td className="p-3 text-center">
-                        <Link
-                          to={`/transactions/credit/${c.creditId}`}
-                          className="text-blue-600 hover:underline"
-                        >
-                          View
-                        </Link>
-                      </td>
+            <>
+              {/* Mobile Cards */}
+              <div className="space-y-4 sm:hidden">
+                {credits.map((c) => (
+                  <div
+                    key={c.creditId}
+                    className="border rounded-xl p-4 bg-gray-50"
+                  >
+                    <p className="text-xs text-gray-500">
+                      {new Date(c.paymentDate).toLocaleDateString()}
+                    </p>
+                    <p className="text-sm mt-1">
+                      Mode: {c.paymentMode}
+                    </p>
+                    <p className="text-sm">
+                      Ref: {c.referenceNo || "—"}
+                    </p>
+                    <p className="text-green-700 font-semibold mt-2">
+                      ₹{c.paidAmount}
+                    </p>
+
+                    <Link
+                      to={`/transactions/credit/${c.creditId}`}
+                      className="text-blue-600 text-sm mt-2 inline-block"
+                    >
+                      View Receipt
+                    </Link>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full border rounded-lg text-sm">
+                  <thead className="bg-gray-100">
+                    <tr>
+                      <th className="p-3 text-left">Date</th>
+                      <th className="p-3 text-left">Mode</th>
+                      <th className="p-3 text-left">Reference</th>
+                      <th className="p-3 text-right">Paid</th>
+                      <th className="p-3 text-center">Receipt</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y">
+                    {credits.map((c) => (
+                      <tr key={c.creditId}>
+                        <td className="p-3">
+                          {new Date(c.paymentDate).toLocaleDateString()}
+                        </td>
+                        <td className="p-3">{c.paymentMode}</td>
+                        <td className="p-3">{c.referenceNo || "—"}</td>
+                        <td className="p-3 text-right text-green-700 font-semibold">
+                          ₹{c.paidAmount}
+                        </td>
+                        <td className="p-3 text-center">
+                          <Link
+                            to={`/transactions/credit/${c.creditId}`}
+                            className="text-blue-600 hover:underline"
+                          >
+                            View
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -245,15 +264,13 @@ function ViewDebitTransaction() {
 const Detail = ({ label, children }) => (
   <div>
     <p className="text-xs text-gray-500 mb-1">{label}</p>
-    <p className="font-medium text-gray-800">{children}</p>
+    <p className="font-medium text-gray-800 break-words">{children}</p>
   </div>
 );
 
 const CalcRow = ({ label, value, highlight, danger }) => (
   <>
-    <p
-      className={`font-medium ${highlight ? "text-gray-800" : "text-gray-600"}`}
-    >
+    <p className={`font-medium ${highlight ? "text-gray-800" : "text-gray-600"}`}>
       {label}
     </p>
     <p
@@ -261,8 +278,8 @@ const CalcRow = ({ label, value, highlight, danger }) => (
         highlight
           ? "font-bold text-green-700"
           : danger
-            ? "font-semibold text-red-600"
-            : ""
+          ? "font-semibold text-red-600"
+          : ""
       }`}
     >
       ₹ {Number(value).toFixed(2)}

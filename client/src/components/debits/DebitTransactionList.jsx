@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import axiosInstance from "../../apis/axiosInstance";
@@ -15,31 +14,38 @@ function DebitTransactionList() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gray-100 p-6">
-      <div className="bg-white rounded-2xl shadow-xl p-6 max-w-7xl mx-auto space-y-6">
+    <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
+      <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+
         {/* Header */}
-        <div className="flex justify-between items-center">
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
           <div>
-            <h1 className="text-2xl font-semibold text-gray-800">
+            <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">
               Debit Transactions
             </h1>
-            <p className="text-sm text-gray-500">
+            <p className="text-xs sm:text-sm text-gray-500">
               All recorded debit purchases and expenses
             </p>
           </div>
 
           <Link
             to="/transactions/debit/new"
-            className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            className="w-full sm:w-auto text-center px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
             + Add Debit
           </Link>
         </div>
 
-        {/* Loading */}
+        {/* Skeleton */}
         {loading && (
-          <div className="text-center py-12 text-gray-500">
-            Loading debit transactions…
+          <div className="space-y-4 animate-pulse">
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className="bg-gray-50 p-4 rounded-xl border">
+                <div className="h-4 bg-gray-300 rounded w-1/3 mb-3"></div>
+                <div className="h-3 bg-gray-200 rounded w-1/2 mb-2"></div>
+                <div className="h-3 bg-gray-200 rounded w-1/4"></div>
+              </div>
+            ))}
           </div>
         )}
 
@@ -50,92 +56,142 @@ function DebitTransactionList() {
           </div>
         )}
 
-        {/* Table */}
+        {/* Data */}
         {!loading && transactions.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full border rounded-xl overflow-hidden text-sm">
-              <thead className="bg-gray-100 text-gray-700">
-                <tr>
-                  <th className="p-3 text-left">Date</th>
-                  <th className="p-3 text-left">Item</th>
-                  <th className="p-3 text-left">Vendor</th>
-                  <th className="p-3 text-left">Work / Tender</th>
-                  <th className="p-3 text-right">Total</th>
-                  <th className="p-3 text-right">Balance</th>
-                  <th className="p-3 text-center">Status</th>
-                  <th className="p-3 text-center">Actions</th>
-                </tr>
-              </thead>
+          <>
+            {/* 📱 Mobile Card View */}
+            <div className="space-y-4 sm:hidden">
+              {transactions.map((t) => {
+                const paid = t.paidAmount || 0;
+                const balance = Math.max(t.grandTotal - paid, 0);
 
-              <tbody className="divide-y">
-                {transactions.map((t, idx) => {
-                  const paid = t.paidAmount || 0;
-                  const balance = Math.max(t.grandTotal - paid, 0);
-
-                  return (
-                    <tr
-                      key={t._id}
-                      className={`hover:bg-blue-50 transition ${
-                        idx % 2 === 0 ? "bg-white" : "bg-gray-50"
-                      }`}
-                    >
-                      {/* Date */}
-                      <td className="p-3 whitespace-nowrap">
-                        {new Date(t.transactionDate).toLocaleDateString()}
-                      </td>
-
-                      {/* Item */}
-                      <td className="p-3 font-medium">
+                return (
+                  <div
+                    key={t._id}
+                    className="border rounded-xl p-4 bg-gray-50 shadow-sm"
+                  >
+                    <div className="flex justify-between items-start">
+                      <h2 className="font-semibold break-words">
                         {t.itemName || t.itemId?.itemName || "Unnamed Item"}
-                        <p className="text-xs text-gray-500">
-                          Qty: {t.quantity} {t.unit || ""}
-                        </p>
-                      </td>
+                      </h2>
+                      <StatusPill status={t.paymentStatus} />
+                    </div>
 
-                      {/* Vendor */}
-                      <td className="p-3">
-                        {t.vendorId?.name || "Vendor not available"}
-                      </td>
+                    <p className="text-xs text-gray-500 mt-1">
+                      {new Date(t.transactionDate).toLocaleDateString()}
+                    </p>
 
-                      {/* Tender / Work */}
-                      <td className="p-3">
-                        {t.tenderId?.workName || "General Expense"}
-                      </td>
+                    <p className="text-sm mt-2">
+                      Vendor: {t.vendorId?.name || "N/A"}
+                    </p>
 
-                      {/* Total */}
-                      <td className="p-3 text-right font-semibold">
-                        ₹{t.grandTotal}
-                      </td>
+                    <p className="text-sm">
+                      Work: {t.tenderId?.workName || "General Expense"}
+                    </p>
 
-                      {/* Balance */}
-                      <td
-                        className={`p-3 text-right font-semibold ${
-                          balance > 0 ? "text-red-600" : "text-green-600"
-                        }`}
+                    <div className="flex justify-between mt-3 text-sm font-semibold">
+                      <span>₹{t.grandTotal}</span>
+                      <span
+                        className={
+                          balance > 0
+                            ? "text-red-600"
+                            : "text-green-600"
+                        }
                       >
                         ₹{balance}
-                      </td>
+                      </span>
+                    </div>
 
-                      {/* Status */}
-                      <td className="p-3 text-center">
-                        <StatusPill status={t.paymentStatus} />
-                      </td>
+                    <div className="mt-3 text-right">
+                      <Link
+                        to={`/transactions/debit/${t._id}`}
+                        className="text-blue-600 text-sm"
+                      >
+                        View
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
 
-                      {/* Actions */}
-                      <td className="p-3 text-center">
-                        <Link
-                          to={`/transactions/debit/${t._id}`}
-                          className="text-blue-600 hover:underline"
+            {/* 🖥 Desktop Table View */}
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full border rounded-xl overflow-hidden text-sm">
+                <thead className="bg-gray-100 text-gray-700">
+                  <tr>
+                    <th className="p-3 text-left">Date</th>
+                    <th className="p-3 text-left">Item</th>
+                    <th className="p-3 text-left">Vendor</th>
+                    <th className="p-3 text-left">Work</th>
+                    <th className="p-3 text-right">Total</th>
+                    <th className="p-3 text-right">Balance</th>
+                    <th className="p-3 text-center">Status</th>
+                    <th className="p-3 text-center">Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y">
+                  {transactions.map((t, idx) => {
+                    const paid = t.paidAmount || 0;
+                    const balance = Math.max(t.grandTotal - paid, 0);
+
+                    return (
+                      <tr
+                        key={t._id}
+                        className={`hover:bg-blue-50 transition ${
+                          idx % 2 === 0 ? "bg-white" : "bg-gray-50"
+                        }`}
+                      >
+                        <td className="p-3 whitespace-nowrap">
+                          {new Date(t.transactionDate).toLocaleDateString()}
+                        </td>
+
+                        <td className="p-3 font-medium break-words">
+                          {t.itemName || t.itemId?.itemName || "Unnamed Item"}
+                        </td>
+
+                        <td className="p-3 break-words">
+                          {t.vendorId?.name || "Vendor not available"}
+                        </td>
+
+                        <td className="p-3 break-words">
+                          {t.tenderId?.workName || "General Expense"}
+                        </td>
+
+                        <td className="p-3 text-right font-semibold">
+                          ₹{t.grandTotal}
+                        </td>
+
+                        <td
+                          className={`p-3 text-right font-semibold ${
+                            balance > 0
+                              ? "text-red-600"
+                              : "text-green-600"
+                          }`}
                         >
-                          View
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          ₹{balance}
+                        </td>
+
+                        <td className="p-3 text-center">
+                          <StatusPill status={t.paymentStatus} />
+                        </td>
+
+                        <td className="p-3 text-center">
+                          <Link
+                            to={`/transactions/debit/${t._id}`}
+                            className="text-blue-600 hover:underline"
+                          >
+                            View
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

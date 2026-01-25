@@ -18,88 +18,90 @@ function ViewCreditTransaction() {
 
   if (loading) {
     return (
-      <div className="p-6 text-center text-gray-500">
-        Loading payment details…
+      <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
+        <div className="bg-white w-full max-w-3xl rounded-2xl shadow-xl p-6 space-y-4 animate-pulse">
+          <div className="h-6 bg-gray-300 rounded w-1/3"></div>
+          <div className="h-4 bg-gray-200 rounded w-1/2"></div>
+          <div className="h-24 bg-gray-200 rounded"></div>
+          <div className="h-4 bg-gray-200 rounded w-1/3"></div>
+        </div>
       </div>
     );
   }
 
   if (!credit) {
     return (
-      <div className="p-6 text-center text-red-500">Payment not found</div>
+      <div className="min-h-screen flex items-center justify-center text-red-500">
+        Payment not found
+      </div>
     );
   }
 
   const c = credit.credit;
 
   return (
-    <div className="min-h-screen bg-gray-100 p-6 flex justify-center">
-      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-xl p-6 space-y-6">
+    <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
+      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-xl p-4 sm:p-6 space-y-6">
+
         {/* Header */}
-        <div className="flex justify-between items-center">
-          <h1 className="text-2xl font-semibold">Payment Details</h1>
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+          <h1 className="text-xl sm:text-2xl font-semibold">
+            Payment Details
+          </h1>
 
           <button
             onClick={() => navigate("/transactions/credit/list")}
-            className="text-blue-600 hover:underline"
+            className="text-blue-600 hover:underline self-start sm:self-auto"
           >
             ← Back to Payments
           </button>
         </div>
 
         {/* Vendor & Date */}
-        <div className="grid md:grid-cols-2 gap-4">
-          <div>
-            <p className="text-xs text-gray-500">Vendor</p>
-            <p className="font-semibold text-gray-800">
-              {c.vendorId?.name || "—"}
-            </p>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Detail label="Vendor">
+            {c.vendorId?.name || "—"}
+          </Detail>
 
-          <div>
-            <p className="text-xs text-gray-500">Payment Date</p>
-            <p className="font-semibold text-gray-800">
-              {new Date(c.paymentDate).toLocaleDateString()}
-            </p>
-          </div>
+          <Detail label="Payment Date">
+            {new Date(c.paymentDate).toLocaleDateString()}
+          </Detail>
         </div>
 
         {/* Amount Card */}
         <div className="bg-green-50 border border-green-200 rounded-xl p-4">
           <p className="text-sm text-green-700">Total Amount Paid</p>
-          <p className="text-3xl font-bold text-green-800">
+          <p className="text-2xl sm:text-3xl font-bold text-green-800">
             ₹{Number(c.totalPaidAmount).toFixed(2)}
           </p>
         </div>
 
         {/* Payment Meta */}
-        <div className="grid md:grid-cols-2 gap-4">
-          <div>
-            <p className="text-xs text-gray-500">Payment Mode</p>
-            <p className="font-medium">{c.paymentMode}</p>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Detail label="Payment Mode">
+            {c.paymentMode}
+          </Detail>
 
-          <div>
-            <p className="text-xs text-gray-500">Reference No</p>
-            <p className="font-medium">{c.referenceNo || "—"}</p>
-          </div>
+          <Detail label="Reference No">
+            {c.referenceNo || "—"}
+          </Detail>
         </div>
 
         {/* Notes */}
         {c.notes && (
           <div>
             <p className="text-xs text-gray-500">Notes</p>
-            <p className="text-gray-700">{c.notes}</p>
+            <p className="text-gray-700 wrap-break-word">{c.notes}</p>
           </div>
         )}
 
         {/* Actions */}
-        <div className="flex justify-end gap-4 pt-4 border-t">
+        <div className="flex flex-col sm:flex-row justify-end gap-4 pt-4 border-t">
           <a
             href={`${import.meta.env.VITE_API_URL}/transaction/credit/${id}/receipt`}
             target="_blank"
             rel="noreferrer"
-            className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
+            className="w-full sm:w-auto text-center px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition"
           >
             Download Receipt
           </a>
@@ -108,5 +110,14 @@ function ViewCreditTransaction() {
     </div>
   );
 }
+
+/* ---------------- UI Helper ---------------- */
+
+const Detail = ({ label, children }) => (
+  <div>
+    <p className="text-xs text-gray-500 mb-1">{label}</p>
+    <p className="font-medium text-gray-800 wrap-break-word">{children}</p>
+  </div>
+);
 
 export default ViewCreditTransaction;

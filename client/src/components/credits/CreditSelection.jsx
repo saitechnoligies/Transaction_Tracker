@@ -5,25 +5,20 @@ import axiosInstance from "../../apis/axiosInstance";
 function CreditSelection() {
   const navigate = useNavigate();
 
-  /* ---------------- Vendor ---------------- */
   const [vendorId, setVendorId] = useState("");
   const [vendors, setVendors] = useState([]);
-
-  /* ---------------- Data ---------------- */
   const [debits, setDebits] = useState([]);
   const [loading, setLoading] = useState(false);
-
-  /* ---------------- Payment ---------------- */
   const [payAmount, setPayAmount] = useState("");
   const [allocations, setAllocations] = useState([]);
 
-  /* ---------------- Derived ---------------- */
   const outstandingAmount = debits.reduce(
     (sum, d) => sum + (d.grandTotal - (d.paidAmount || 0)),
     0,
   );
 
   /* ---------------- Load Vendors ---------------- */
+
   useEffect(() => {
     axiosInstance
       .get("/contact")
@@ -32,7 +27,8 @@ function CreditSelection() {
       );
   }, []);
 
-  /* ---------------- Fetch Vendor Outstanding ---------------- */
+  /* ---------------- Fetch Outstanding ---------------- */
+
   const fetchOutstanding = async () => {
     if (!vendorId) {
       alert("Please select a vendor");
@@ -57,32 +53,21 @@ function CreditSelection() {
     }
   };
 
-  /* ---------------- FIFO Allocation (Hidden) ---------------- */
+  /* ---------------- FIFO Allocation ---------------- */
+
   const applyPayment = () => {
     let remaining = Number(payAmount);
-    if (remaining <= 0) {
-      alert("Enter a valid payment amount");
-      return;
-    }
 
-    if (outstandingAmount <= 0) {
-      alert("No outstanding amount to settle");
-      return;
-    }
-
-    if (remaining > outstandingAmount) {
-      alert("Payment amount exceeds outstanding balance");
-      return;
-    }
+    if (remaining <= 0) return alert("Enter a valid amount");
+    if (remaining > outstandingAmount)
+      return alert("Payment exceeds outstanding amount");
 
     const result = [];
 
     for (const tx of debits) {
       if (remaining <= 0) break;
 
-      const paid = tx.paidAmount || 0;
-      const balance = tx.grandTotal - paid;
-
+      const balance = tx.grandTotal - (tx.paidAmount || 0);
       if (balance <= 0) continue;
 
       const payNow = Math.min(balance, remaining);
@@ -99,11 +84,9 @@ function CreditSelection() {
   };
 
   /* ---------------- Proceed ---------------- */
+
   const proceedToPayment = () => {
-    if (allocations.length === 0) {
-      alert("Please apply a payment before proceeding");
-      return;
-    }
+    if (!allocations.length) return alert("Apply payment before proceeding");
 
     const totalPaidAmount = allocations.reduce(
       (sum, a) => sum + a.paidAmount,
@@ -120,96 +103,131 @@ function CreditSelection() {
   };
 
   /* ---------------- UI ---------------- */
+
   return (
-    <div className="min-h-screen bg-gray-100 p-6 flex justify-center">
-      <div className="bg-white w-full max-w-xl rounded-2xl shadow-xl p-6 space-y-6">
+    <div className="min-h-screen bg-gray-50 px-4 sm:px-6 py-10 flex justify-center">
+      <div className="w-full max-w-2xl space-y-10">
         {/* Header */}
-        <div className="flex justify-between items-center border-b pb-4">
+        <div className="flex justify-between items-center">
           <div>
-            <h1 className="text-2xl font-semibold">Vendor Payment</h1>
-            <p className="text-sm text-gray-500">
-              Settle outstanding vendor dues
+            <h1 className="text-2xl font-semibold text-gray-900">
+              Vendor Payment
+            </h1>
+            <p className="text-sm text-gray-500 mt-1">
+              Allocate payment against outstanding dues
             </p>
           </div>
+
           <button
             onClick={() => navigate("/transactions/credit/list")}
-            className="text-blue-600 hover:underline"
+            className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-800 transition group"
           >
-            ← Back
+            <span className="text-lg group-hover:-translate-x-1 transition-transform">
+              ←
+            </span>
+            <span>Back</span>
           </button>
         </div>
 
-        {/* Vendor */}
-        <div className="space-y-2">
-          <label className="text-sm text-gray-600">Vendor</label>
-          <select
-            className="border rounded-lg p-2 w-full"
-            value={vendorId}
-            onChange={(e) => setVendorId(e.target.value)}
-          >
-            <option value="">Select Vendor</option>
-            {vendors.map((v) => (
-              <option key={v._id} value={v._id}>
-                {v.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Fetch */}
-        <button
-          onClick={fetchOutstanding}
-          className="w-full bg-blue-600 text-white py-2 rounded-lg"
-        >
-          View Outstanding Amount
-        </button>
-
-        {/* Outstanding Display */}
-        {debits.length > 0 && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-center">
-            <p className="text-sm text-red-600">Outstanding Amount</p>
-            <p className="text-3xl font-bold text-red-700">
-              ₹{outstandingAmount.toFixed(2)}
-            </p>
-          </div>
-        )}
-
-        {/* Payment Input */}
-        {debits.length > 0 && (
-          <div className="space-y-2">
-            <label className="text-sm text-gray-600">Payment Amount</label>
-            <input
-              type="number"
-              placeholder="Enter amount to pay"
-              value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
-              className="border rounded-lg px-4 py-2 w-full"
-            />
+        {/* Card */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8 space-y-8">
+          {/* Vendor + Load */}
+          <div className="grid sm:grid-cols-3 gap-4 items-end">
+            <div className="sm:col-span-2">
+              <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+                Vendor
+              </label>
+              <select
+                value={vendorId}
+                onChange={(e) => setVendorId(e.target.value)}
+                className="w-full mt-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">Select vendor</option>
+                {vendors.map((v) => (
+                  <option key={v._id} value={v._id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <button
-              onClick={applyPayment}
-              disabled={outstandingAmount <= 0}
-              className="w-full bg-green-600 text-white py-2 rounded-lg disabled:opacity-50"
+              onClick={fetchOutstanding}
+              disabled={!vendorId || loading}
+              className="h-11 bg-blue-600 text-white rounded-xl font-medium hover:bg-blue-700 transition disabled:opacity-40"
             >
-              Apply Payment
+              {loading ? "Loading…" : "Load"}
             </button>
           </div>
-        )}
 
-        {/* Footer */}
-        <div className="pt-4 border-t">
-          <button
-            disabled={allocations.length === 0}
-            onClick={proceedToPayment}
-            className="w-full bg-indigo-600 text-white py-2 rounded-lg disabled:opacity-50"
-          >
-            Proceed to Payment
-          </button>
+          {/* Outstanding */}
+          {debits.length > 0 && (
+            <div className="text-center py-10 bg-gray-50 rounded-2xl">
+              <p className="text-xs uppercase tracking-wide text-gray-400">
+                Outstanding Amount
+              </p>
+              <p className="text-4xl sm:text-5xl font-bold text-gray-900 mt-3">
+                ₹{outstandingAmount.toFixed(2)}
+              </p>
+            </div>
+          )}
+
+          {/* Payment Input */}
+          {debits.length > 0 && (
+            <div className="grid sm:grid-cols-3 gap-4 items-end">
+              <div className="sm:col-span-2">
+                <label className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+                  Payment Amount
+                </label>
+                <input
+                  type="number"
+                  value={payAmount}
+                  onChange={(e) => setPayAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full mt-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+              </div>
+
+              <button
+                onClick={applyPayment}
+                disabled={!payAmount}
+                className="h-11 bg-gray-900 text-white rounded-xl font-medium hover:bg-black transition disabled:opacity-40"
+              >
+                Apply
+              </button>
+            </div>
+          )}
+
+          {/* Allocation Preview */}
+          {allocations.length > 0 && (
+            <div className="pt-6 border-t border-gray-100 space-y-4">
+              <p className="text-xs uppercase tracking-wide text-gray-400">
+                Allocation
+              </p>
+
+              <div className="space-y-3">
+                {allocations.map((a, i) => (
+                  <div
+                    key={i}
+                    className="flex justify-between text-sm text-gray-600"
+                  >
+                    <span>Debit #{i + 1}</span>
+                    <span className="font-semibold text-gray-900">
+                      ₹{a.paidAmount}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                onClick={proceedToPayment}
+                className="w-full mt-6 bg-indigo-600 text-white py-3 rounded-xl font-medium hover:bg-indigo-700 transition"
+              >
+                Continue to Payment
+              </button>
+            </div>
+          )}
         </div>
-
-        {loading && (
-          <p className="text-center text-sm text-gray-500">Loading…</p>
-        )}
       </div>
     </div>
   );
