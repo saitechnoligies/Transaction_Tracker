@@ -18,11 +18,7 @@ const menuSections = [
     collapsible: true,
     items: [
       { label: "Debit Transactions", path: "/transactions/debit", icon: "➖" },
-      {
-        label: "Credit / Payments",
-        path: "/transactions/credit/list",
-        icon: "➕",
-      },
+      { label: "Credit / Payments", path: "/transactions/credit/list", icon: "➕" },
     ],
   },
   {
@@ -40,34 +36,35 @@ function Sidebar() {
 
   return (
     <aside
-      className={`bg-gray-900 text-white transition-all duration-300
+      className={`bg-white border-r border-gray-200 transition-all duration-300
       ${isOpen ? "w-64" : "w-16"}
       flex flex-col h-screen`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-4 border-b border-gray-700">
+      <div className="flex items-center justify-between px-4 py-4 border-b border-gray-100">
         {isOpen && (
-          <h1 className="text-lg font-semibold tracking-wide">
-            Transaction Tracker
+          <h1 className="text-base font-semibold text-gray-800">
+            Tracker
           </h1>
         )}
+
         <button
           onClick={() => setIsOpen(!isOpen)}
-          className="text-xl hover:text-blue-400 transition"
-          aria-label="Toggle Sidebar"
+          className="text-gray-500 hover:text-gray-800 transition"
         >
           ☰
         </button>
       </div>
 
       {/* Menu */}
-      <nav className="flex-1 overflow-y-auto py-4 space-y-4">
+      <nav className="flex-1 overflow-y-auto py-4 space-y-6">
+
         {menuSections.map((section) => {
           const isCollapsible = section.collapsible;
           const isExpanded = openSection === section.title;
 
           return (
-            <div key={section.title}>
+            <div key={section.title} className="space-y-1">
               {/* Section Title */}
               {isOpen && (
                 <button
@@ -75,14 +72,13 @@ function Sidebar() {
                     isCollapsible &&
                     setOpenSection(isExpanded ? "" : section.title)
                   }
-                  className={`w-full px-4 mb-1 flex justify-between items-center
-                  text-xs uppercase tracking-wider text-gray-400
-                  ${isCollapsible ? "hover:text-gray-300" : ""}`}
+                  className={`w-full px-4 text-xs font-medium uppercase tracking-wider
+                  text-gray-400 flex justify-between items-center`}
                 >
                   {section.title}
                   {isCollapsible && (
                     <span
-                      className={`transition-transform ${
+                      className={`text-gray-400 transition-transform ${
                         isExpanded ? "rotate-90" : ""
                       }`}
                     >
@@ -92,28 +88,27 @@ function Sidebar() {
                 </button>
               )}
 
-              {/* Menu Items */}
+              {/* Items */}
               {(isExpanded || !isCollapsible || !isOpen) &&
                 section.items.map((item) => (
                   <NavLink
                     key={item.path}
                     to={item.path}
+                    title={!isOpen ? item.label : ""}
                     className={({ isActive }) =>
-                      `group flex items-center gap-3 px-4 py-2 text-sm
-                      transition-all duration-200
-                      hover:bg-gray-800
+                      `group flex items-center gap-3 px-4 py-2 rounded-lg text-sm transition
                       ${
                         isActive
-                          ? "bg-gray-800 border-l-4 border-blue-500 text-white"
-                          : "text-gray-300"
+                          ? "bg-blue-50 text-blue-600 font-medium"
+                          : "text-gray-600 hover:bg-gray-100"
                       }`
                     }
-                    title={!isOpen ? item.label : ""}
                   >
-                    <span className="text-lg group-hover:scale-110 transition">
+                    <span className="text-base group-hover:scale-110 transition">
                       {item.icon}
                     </span>
-                    {isOpen && <span className="truncate">{item.label}</span>}
+
+                    {isOpen && <span>{item.label}</span>}
                   </NavLink>
                 ))}
             </div>
@@ -122,8 +117,8 @@ function Sidebar() {
       </nav>
 
       {/* Footer */}
-      <div className="px-4 py-3 border-t border-gray-700 text-xs text-gray-400">
-        {isOpen ? "© 2026 Transaction Tracker" : "©"}
+      <div className="px-4 py-4 border-t border-gray-100 text-xs text-gray-400">
+        {isOpen ? "© 2026 Tracker" : "©"}
       </div>
     </aside>
   );
