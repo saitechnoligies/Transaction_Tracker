@@ -12,9 +12,32 @@ TenderApp.post("/newtender", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
 
+    const {
+      department,
+      tenderNoticeNo,
+      workName,
+      placeOfWork,
+      tenderDate,
+      tendererName,
+      tenderValue,
+      tenderPercentage,
+    } = req.body;
+
+    // Calculate securely on backend
+    const workValue = (tenderValue * (100 - tenderPercentage)) / 100;
+
     const tender = await Tender.create({
-      ...req.body,
       ownerId: userId,
+      department,
+      tenderNoticeNo,
+      workName,
+      placeOfWork,
+      tenderDate,
+      tendererName,
+      tenderValue,
+      tenderPercentage,
+      workValue,
+      balance: workValue,
       status: "ACTIVE",
     });
 

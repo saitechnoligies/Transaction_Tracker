@@ -17,6 +17,7 @@ const tenderSchema = new mongoose.Schema(
     tendererName: { type: String, required: true },
 
     // Financials
+    tenderValue: { type: Number, required: true },
     tenderPercentage: { type: Number, required: true },
     workValue: { type: Number, required: true },
     balance: { type: Number, required: true },

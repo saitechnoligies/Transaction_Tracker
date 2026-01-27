@@ -1,4 +1,5 @@
-import { useForm } from "react-hook-form";
+import React, { useEffect } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import Input from "../Input";
 import { useNavigate, Link } from "react-router-dom";
 import axiosInstance from "../../apis/axiosInstance";
@@ -7,10 +8,38 @@ function AddTender() {
   const {
     register,
     handleSubmit,
+    control,
+
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm();
 
   const navigate = useNavigate();
+
+  // Watch fields
+  const tenderValue = useWatch({
+    control,
+    name: "tenderValue",
+  });
+
+  const tenderPercentage = useWatch({
+    control,
+    name: "tenderPercentage",
+  });
+
+  // Auto calculate workValue & balance
+  useEffect(() => {
+    if (tenderValue !== undefined && tenderPercentage !== undefined) {
+      const calculatedWorkValue =
+        (parseFloat(tenderValue) * (100 - parseFloat(tenderPercentage))) / 100;
+
+      setValue("workValue", calculatedWorkValue.toFixed(2));
+      setValue("balance", calculatedWorkValue.toFixed(2));
+    } else {
+      setValue("workValue", "");
+      setValue("balance", "");
+    }
+  }, [tenderValue, tenderPercentage, setValue]);
 
   const onSubmit = async (data) => {
     try {
@@ -26,7 +55,6 @@ function AddTender() {
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
       <div className="bg-white w-full max-w-5xl rounded-2xl shadow-xl">
-
         {/* Header */}
         <div className="border-b px-4 sm:px-8 py-4 sm:py-6 flex flex-col sm:flex-row justify-between sm:items-start gap-4">
           <div>
@@ -112,6 +140,15 @@ function AddTender() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
               <Input
+                label="Tender Value"
+                name="tenderValue"
+                type="number"
+                required
+                register={register}
+                errors={errors}
+              />
+
+              <Input
                 label="Tender Percentage (%)"
                 name="tenderPercentage"
                 type="number"
@@ -119,19 +156,21 @@ function AddTender() {
                 register={register}
                 errors={errors}
               />
+
               <Input
                 label="Work Value"
                 name="workValue"
                 type="number"
-                required
+                readOnly
                 register={register}
                 errors={errors}
               />
+
               <Input
                 label="Balance"
                 name="balance"
                 type="number"
-                required
+                readOnly
                 register={register}
                 errors={errors}
               />

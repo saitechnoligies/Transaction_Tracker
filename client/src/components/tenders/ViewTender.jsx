@@ -63,9 +63,28 @@ function ViewTender() {
               </div>
 
               <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Value</p>
+                <p className="text-sm text-gray-500">Tender Value</p>
                 <p className="font-medium">
-                  ₹ {tender.workValue}
+                  ₹ {tender.tenderValue?.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Tender Percentage</p>
+                <p className="font-medium">{tender.tenderPercentage} %</p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Work Value</p>
+                <p className="font-medium">
+                  ₹ {tender.workValue?.toLocaleString()}
+                </p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Balance</p>
+                <p className="font-medium">
+                  ₹ {tender.balance?.toLocaleString()}
                 </p>
               </div>
 
