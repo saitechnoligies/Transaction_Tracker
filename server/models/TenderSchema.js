@@ -8,7 +8,7 @@ const tenderSchema = new mongoose.Schema(
       index: true,
     },
 
-    // Tender Info
+    // 🔹 Tender Information
     department: { type: String, required: true },
     tenderNoticeNo: { type: String, required: true },
     workName: { type: String, required: true },
@@ -16,19 +16,26 @@ const tenderSchema = new mongoose.Schema(
     tenderDate: { type: Date, required: true },
     tendererName: { type: String, required: true },
 
-    // Financials
-    tenderValue: { type: Number, required: true },
-    tenderPercentage: { type: Number, required: true },
-    workValue: { type: Number, required: true },
-    balance: { type: Number, required: true },
+    // 🔹 Financials
+    tenderValue: { type: Number, required: true, min: 0 },
+    tenderPercentage: { type: Number, required: true, min: 0 },
+    workValue: { type: Number, required: true, min: 0 },
 
-    // Status (SYSTEM CONTROLLED)
+    // Tracks actual utilized amount
+    amountUtilized: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    // 🔹 Status (SYSTEM CONTROLLED)
     status: {
       type: String,
       enum: ["ACTIVE", "COMPLETED"],
       default: "ACTIVE",
       index: true,
     },
+
     isArchived: {
       type: Boolean,
       default: false,
@@ -41,6 +48,23 @@ const tenderSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+// ✅ Virtual Field: Balance (NOT stored in DB)
+tenderSchema.virtual("balance").get(function () {
+  return this.workValue - this.amountUtilized;
+});
+
+// ✅ Ensure virtuals are included in API responses
+tenderSchema.set("toJSON", { virtuals: true });
+tenderSchema.set("toObject", { virtuals: true });
+
+// ✅ Prevent over-utilization before saving
+tenderSchema.pre("save", function (next) {
+  if (this.amountUtilized > this.workValue) {
+    return next(new Error("Amount utilized cannot exceed work value"));
+  }
+  next();
+});
 
 const Tender = mongoose.model("Tender", tenderSchema);
 export default Tender;

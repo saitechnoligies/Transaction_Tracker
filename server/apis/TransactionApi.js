@@ -68,8 +68,8 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
     const sgst = taxAmount / 2;
     const grandTotal = taxableAmount + taxAmount;
 
-    // ❗ Prevent negative tender balance
-    if (tender.balance < grandTotal) {
+    // 🔐 Prevent over-utilization
+    if (tender.amountUtilized + grandTotal > tender.workValue) {
       return res.status(400).json({
         message: "Insufficient tender balance",
       });
@@ -94,7 +94,7 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
     });
 
     // 🔻 Update tender balance
-    tender.balance -= grandTotal;
+    tender.amountUtilized += grandTotal;
     await tender.save();
 
     res.status(201).json(transaction);
@@ -253,7 +253,7 @@ TransactionApp.delete("/debit/:id", requireAuth(), async (req, res) => {
     // 🔁 Rollback tender balance
     await Tender.findOneAndUpdate(
       { _id: transaction.tenderId, ownerId: userId },
-      { $inc: { balance: transaction.grandTotal } },
+      { $inc: { amountUtilized: -transaction.grandTotal } },
     );
 
     await transaction.deleteOne();
