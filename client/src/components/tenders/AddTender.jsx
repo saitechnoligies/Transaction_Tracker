@@ -9,7 +9,6 @@ function AddTender() {
     register,
     handleSubmit,
     control,
-
     setValue,
     formState: { errors, isSubmitting },
   } = useForm();
@@ -27,9 +26,17 @@ function AddTender() {
     name: "tenderPercentage",
   });
 
-  // Auto calculate workValue & balance
+  const chequeMeasureDate = useWatch({
+    control,
+    name: "chequeMeasureDate",
+  });
+
+  // Auto calculate Work Value & Balance
   useEffect(() => {
-    if (tenderValue !== undefined && tenderPercentage !== undefined) {
+    if (
+      !isNaN(parseFloat(tenderValue)) &&
+      !isNaN(parseFloat(tenderPercentage))
+    ) {
       const calculatedWorkValue =
         (parseFloat(tenderValue) * (100 - parseFloat(tenderPercentage))) / 100;
 
@@ -40,6 +47,19 @@ function AddTender() {
       setValue("balance", "");
     }
   }, [tenderValue, tenderPercentage, setValue]);
+
+  // Auto calculate Liability Period (Cheque Date + 2 Years)
+  useEffect(() => {
+    if (chequeMeasureDate) {
+      const date = new Date(chequeMeasureDate);
+      date.setFullYear(date.getFullYear() + 2);
+
+      const formattedDate = date.toISOString().split("T")[0];
+      setValue("liabilityPeriodEnd", formattedDate);
+    } else {
+      setValue("liabilityPeriodEnd", "");
+    }
+  }, [chequeMeasureDate, setValue]);
 
   const onSubmit = async (data) => {
     try {
@@ -79,7 +99,7 @@ function AddTender() {
           onSubmit={handleSubmit(onSubmit)}
           noValidate
         >
-          {/* Tender Info */}
+          {/* Tender Information */}
           <section>
             <h2 className="text-base sm:text-lg font-medium text-gray-700 mb-4">
               Tender Information
@@ -147,7 +167,6 @@ function AddTender() {
                 register={register}
                 errors={errors}
               />
-
               <Input
                 label="Tender Percentage (%)"
                 name="tenderPercentage"
@@ -156,7 +175,6 @@ function AddTender() {
                 register={register}
                 errors={errors}
               />
-
               <Input
                 label="Work Value"
                 name="workValue"
@@ -165,12 +183,63 @@ function AddTender() {
                 register={register}
                 errors={errors}
               />
-
               <Input
                 label="Balance"
                 name="balance"
                 type="number"
                 readOnly
+                register={register}
+                errors={errors}
+              />
+            </div>
+          </section>
+
+          {/* Additional Financial & Liability Details */}
+          <section>
+            <h2 className="text-base sm:text-lg font-medium text-gray-700 mb-4">
+              Additional Details
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
+              <Input
+                label="EMD 1"
+                name="emd1"
+                type="number"
+                register={register}
+                errors={errors}
+              />
+              <Input
+                label="EMD 1.5"
+                name="emd1_5"
+                type="number"
+                register={register}
+                errors={errors}
+              />
+              <Input
+                label="FSD"
+                name="fsd"
+                type="number"
+                register={register}
+                errors={errors}
+              />
+              <Input
+                label="MBook Number"
+                name="mbookNumber"
+                register={register}
+                errors={errors}
+              />
+              <Input
+                label="Date of Cheque Measure"
+                name="chequeMeasureDate"
+                type="date"
+                register={register}
+                errors={errors}
+              />
+              <Input
+                label="Liability Period (End Date)"
+                name="liabilityPeriodEnd"
+                type="date"
+                // readOnly
                 register={register}
                 errors={errors}
               />
