@@ -63,12 +63,17 @@ function ViewContact() {
               </div>
             </div>
 
-            {/* Address */}
-            <div className="mt-6 bg-gray-50 p-4 rounded-lg">
-              <p className="text-sm text-gray-500 mb-1">Address</p>
-              <p className="font-medium text-gray-800">
-                {contact.address || "-"}
-              </p>
+            {/* Address & Notes */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6 text-gray-700">
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Address</p>
+                <p className="font-medium">{contact.address || "-"}</p>
+              </div>
+
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-500">Notes</p>
+                <p className="font-medium">{contact.notes || "-"}</p>
+              </div>
             </div>
 
             {/* Action */}

@@ -1,3 +1,10 @@
+const InfoCard = ({ label, value }) => (
+  <div className="bg-gray-50 p-4 rounded-lg">
+    <p className="text-sm text-gray-500">{label}</p>
+    <p className="font-medium wrap-break-word">{value || "-"}</p>
+  </div>
+);
+
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import axiosInstance from "../../apis/axiosInstance";
@@ -7,15 +14,12 @@ function ViewTender() {
   const [tender, setTender] = useState(null);
 
   useEffect(() => {
-    axiosInstance
-      .get(`/tender/${id}`)
-      .then((res) => setTender(res.data));
+    axiosInstance.get(`/tender/${id}`).then((res) => setTender(res.data));
   }, [id]);
 
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
       <div className="bg-white max-w-3xl w-full rounded-2xl shadow-xl p-4 sm:p-6">
-
         {!tender ? (
           /* Skeleton */
           <div className="animate-pulse space-y-4">
@@ -31,75 +35,96 @@ function ViewTender() {
               {tender.workName}
             </h1>
 
-            {/* Info Grid */}
+            {/* Tender Information */}
+            <h2 className="text-lg font-semibold mt-4 mb-3 text-gray-700">
+              Tender Information
+            </h2>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-gray-800">
+              <InfoCard label="Department" value={tender.department} />
+              <InfoCard label="Notice No" value={tender.tenderNoticeNo} />
+              <InfoCard label="Work Name" value={tender.workName} />
+              <InfoCard label="Place" value={tender.placeOfWork} />
+              <InfoCard
+                label="Tender Date"
+                value={new Date(tender.tenderDate).toDateString()}
+              />
+              <InfoCard label="Tenderer Name" value={tender.tendererName} />
+            </div>
 
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Department</p>
-                <p className="font-medium wrap-break-word">
-                  {tender.department}
-                </p>
-              </div>
+            {/* Financial Details */}
+            <h2 className="text-lg font-semibold mt-6 mb-3 text-gray-700">
+              Financial Details
+            </h2>
 
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Notice No</p>
-                <p className="font-medium wrap-break-word">
-                  {tender.tenderNoticeNo}
-                </p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              <InfoCard
+                label="Tender Value"
+                value={`₹ ${tender.tenderValue?.toLocaleString()}`}
+              />
+              <InfoCard
+                label="Tender %"
+                value={`${tender.tenderPercentage} %`}
+              />
+              <InfoCard
+                label="Work Value"
+                value={`₹ ${tender.workValue?.toLocaleString()}`}
+              />
+              <InfoCard
+                label="Balance"
+                value={`₹ ${tender.balance?.toLocaleString()}`}
+              />
+              <InfoCard
+                label="EMD 1"
+                value={`₹ ${tender.emd1?.toLocaleString() || "-"}`}
+              />
+              <InfoCard
+                label="EMD 1.5"
+                value={`₹ ${tender.emd1_5?.toLocaleString() || "-"}`}
+              />
+              <InfoCard
+                label="FSD"
+                value={`₹ ${tender.fsd?.toLocaleString() || "-"}`}
+              />
+            </div>
 
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Place</p>
-                <p className="font-medium wrap-break-word">
-                  {tender.placeOfWork}
-                </p>
-              </div>
+            {/* Additional Details */}
+            <h2 className="text-lg font-semibold mt-6 mb-3 text-gray-700">
+              Additional Details
+            </h2>
 
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Date</p>
-                <p className="font-medium">
-                  {new Date(tender.tenderDate).toDateString()}
-                </p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              <InfoCard label="MBook No" value={tender.mbookNumber || "-"} />
+              <InfoCard
+                label="Cheque Measure Date"
+                value={
+                  tender.chequeMeasureDate
+                    ? new Date(tender.chequeMeasureDate).toDateString()
+                    : "-"
+                }
+              />
+              <InfoCard
+                label="Liability End"
+                value={
+                  tender.liabilityPeriodEnd
+                    ? new Date(tender.liabilityPeriodEnd).toDateString()
+                    : "-"
+                }
+              />
+            </div>
 
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Tender Value</p>
-                <p className="font-medium">
-                  ₹ {tender.tenderValue?.toLocaleString()}
-                </p>
-              </div>
-
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Tender Percentage</p>
-                <p className="font-medium">{tender.tenderPercentage} %</p>
-              </div>
-
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Work Value</p>
-                <p className="font-medium">
-                  ₹ {tender.workValue?.toLocaleString()}
-                </p>
-              </div>
-
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Balance</p>
-                <p className="font-medium">
-                  ₹ {tender.balance?.toLocaleString()}
-                </p>
-              </div>
-
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Status</p>
-                <span
-                  className={`inline-block mt-1 px-2 py-1 rounded text-xs ${
-                    tender.status === "ACTIVE"
-                      ? "bg-blue-100 text-blue-700"
-                      : "bg-green-100 text-green-700"
-                  }`}
-                >
-                  {tender.status}
-                </span>
-              </div>
+            {/* Status */}
+            <div className="mt-6">
+              <p className="text-sm text-gray-500">Status</p>
+              <span
+                className={`inline-block mt-1 px-3 py-1 rounded text-xs font-medium ${
+                  tender.status === "ACTIVE"
+                    ? "bg-blue-100 text-blue-700"
+                    : "bg-green-100 text-green-700"
+                }`}
+              >
+                {tender.status}
+              </span>
             </div>
 
             {/* Back Button */}
