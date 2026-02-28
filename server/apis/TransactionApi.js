@@ -71,20 +71,52 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
     const processedItems = [];
 
     for (const i of items) {
-      const item = await Item.findOne({
-        _id: i.itemId,
-        ownerId: userId,
-        isActive: true,
-      });
+      let itemData;
 
-      if (!item) {
-        return res.status(404).json({
-          message: `Item not found: ${i.itemId}`,
+      if (i.itemId) {
+        // 🔹 MASTER ITEM
+        const masterItem = await Item.findOne({
+          _id: i.itemId,
+          ownerId: userId,
+          isActive: true,
         });
+
+        if (!masterItem) {
+          return res.status(404).json({
+            message: `Item not found: ${i.itemId}`,
+          });
+        }
+
+        itemData = {
+          itemId: masterItem._id,
+          isCustomItem: false,
+          itemName: masterItem.itemName,
+          unit: masterItem.unit,
+        };
+      } else {
+        // 🔹 CUSTOM ITEM
+        if (!i.itemName || !i.unit) {
+          return res.status(400).json({
+            message: "Custom item must include itemName and unit",
+          });
+        }
+
+        itemData = {
+          itemId: null,
+          isCustomItem: true,
+          itemName: i.itemName,
+          unit: i.unit,
+        };
       }
 
-      const taxableAmount = i.price * i.quantity;
-      const taxAmount = (taxableAmount * i.taxPercentage) / 100;
+      /* ---------------- Calculations ---------------- */
+
+      const price = Number(i.price);
+      const quantity = Number(i.quantity);
+      const taxPercentage = Number(i.taxPercentage);
+
+      const taxableAmount = price * quantity;
+      const taxAmount = (taxableAmount * taxPercentage) / 100;
       const cgst = taxAmount / 2;
       const sgst = taxAmount / 2;
       const itemGrandTotal = taxableAmount + taxAmount;
@@ -95,12 +127,10 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
       grandTotal += itemGrandTotal;
 
       processedItems.push({
-        itemId: item._id,
-        itemName: item.itemName,
-        unit: item.unit,
-        price: i.price,
-        quantity: i.quantity,
-        taxPercentage: i.taxPercentage,
+        ...itemData,
+        price,
+        quantity,
+        taxPercentage,
         taxableAmount,
         cgst,
         sgst,

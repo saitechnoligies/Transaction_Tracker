@@ -10,7 +10,11 @@ function Input({
   errors,
   disabled = false,
   readOnly = false,
+  value,
+  onChange,
 }) {
+  const isRHF = !!register;
+
   return (
     <div className="w-full max-w-full space-y-1.5">
       <label className="block text-sm font-medium text-gray-700">
@@ -23,7 +27,9 @@ function Input({
         placeholder={placeholder}
         disabled={disabled}
         readOnly={readOnly}
-        {...(register
+        value={isRHF ? undefined : value}
+        onChange={isRHF ? undefined : onChange}
+        {...(isRHF
           ? register(name, {
               required: required ? `${label} is required` : false,
             })
@@ -34,9 +40,11 @@ function Input({
           px-3 py-2.5
           text-sm
           transition
-          ${disabled
-            ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-            : "bg-white"}
+          ${
+            disabled
+              ? "bg-gray-100 text-gray-500 cursor-not-allowed"
+              : "bg-white"
+          }
           ${
             errors?.[name]
               ? "border-red-500 focus:ring-2 focus:ring-red-200"

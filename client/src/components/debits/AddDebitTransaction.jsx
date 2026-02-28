@@ -7,6 +7,15 @@ import Select from "../Select";
 
 function AddDebitTransaction() {
   const navigate = useNavigate();
+  const [showItemModal, setShowItemModal] = useState(false);
+  const [newItemData, setNewItemData] = useState({
+    itemName: "",
+    itemCode: "",
+    unit: "",
+    price: 0,
+    taxPercentage: 0,
+  });
+  const [activeIndex, setActiveIndex] = useState(null);
 
   const { register, handleSubmit, control, setValue } = useForm({
     defaultValues: {
@@ -17,6 +26,8 @@ function AddDebitTransaction() {
       items: [
         {
           itemId: "",
+          isCustomItem: false,
+          itemName: "",
           unit: "",
           price: 0,
           quantity: 1,
@@ -44,9 +55,7 @@ function AddDebitTransaction() {
   /* ---------------- FETCH DATA ---------------- */
   useEffect(() => {
     axiosInstance.get("/tender").then((res) => setTenders(res.data));
-
     axiosInstance.get("/contact").then((res) => setVendors(res.data));
-
     axiosInstance.get("/item").then((res) => setItems(res.data));
   }, []);
 
@@ -72,22 +81,68 @@ function AddDebitTransaction() {
 
   /* ---------------- SUBMIT ---------------- */
   const onSubmit = async (data) => {
-    await axiosInstance.post("/transaction/debit", {
-      tenderId: data.tenderId,
-      vendorId: data.vendorId,
-      referenceNumber: data.referenceNumber,
-      transactionDate: data.transactionDate,
-      items: data.items.map((i) => ({
-        itemId: i.itemId,
-        price: Number(i.price),
-        quantity: Number(i.quantity),
-        taxPercentage: Number(i.taxPercentage),
-      })),
-      notes: data.notes,
-    });
+    try {
+      await axiosInstance.post("/transaction/debit", {
+        tenderId: data.tenderId,
+        vendorId: data.vendorId,
+        referenceNumber: data.referenceNumber,
+        transactionDate: data.transactionDate,
+        items: data.items.map((i) => ({
+          itemId: i.isCustomItem ? null : i.itemId,
+          itemName: i.isCustomItem ? i.itemName : undefined,
+          unit: i.unit,
+          price: Number(i.price),
+          quantity: Number(i.quantity),
+          taxPercentage: Number(i.taxPercentage),
+        })),
+        notes: data.notes,
+      });
 
-    alert("✅ Debit transaction recorded successfully");
-    navigate("/transactions/debit");
+      alert("✅ Debit transaction recorded successfully");
+      navigate("/transactions/debit");
+    } catch (err) {
+      alert(err.response?.data?.message || "Failed to save transaction");
+    }
+  };
+
+  const handleCreateItem = async () => {
+    const { itemName, itemCode, unit } = newItemData;
+
+    // 🔴 Prevent empty submission
+    if (!itemName.trim() || !itemCode.trim() || !unit.trim()) {
+      alert("Please fill all required fields");
+      return;
+    }
+
+    try {
+      const res = await axiosInstance.post("/item/newitem", newItemData);
+
+      setItems((prev) => [...prev, res.data]);
+
+      if (activeIndex !== null) {
+        setValue(`items.${activeIndex}.itemId`, res.data._id);
+        setValue(`items.${activeIndex}.itemName`, res.data.itemName);
+        setValue(`items.${activeIndex}.unit`, res.data.unit);
+        setValue(`items.${activeIndex}.price`, res.data.price);
+        setValue(
+          `items.${activeIndex}.taxPercentage`,
+          res.data.taxPercentage ?? 0,
+        );
+      }
+
+      setShowItemModal(false);
+      setActiveIndex(null);
+
+      setNewItemData({
+        itemName: "",
+        itemCode: "",
+        unit: "",
+        price: 0,
+        taxPercentage: 0,
+      });
+    } catch (err) {
+      alert(err.response?.data?.message || "Failed to create item");
+    }
   };
 
   return (
@@ -157,83 +212,235 @@ function AddDebitTransaction() {
 
           {/* Items */}
           <div className="space-y-6">
-            {fields.map((field, index) => (
-              <div
-                key={field.id}
-                className="border p-4 rounded-xl bg-gray-50 space-y-4"
-              >
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                  <Select
-                    label="Item"
-                    name={`items.${index}.itemId`}
-                    options={items.map((i) => ({
-                      label: `${i.itemName} (${i.itemCode})`,
-                      value: i._id,
-                    }))}
-                    register={register}
-                    required
-                    onChange={(e) => {
-                      const selected = items.find(
-                        (i) => i._id === e.target.value,
-                      );
-                      if (!selected) return;
+            {fields.map((field, index) => {
+              const isCustom = !!watchedItems[index]?.isCustomItem;
 
-                      setValue(`items.${index}.unit`, selected.unit);
-                      setValue(
-                        `items.${index}.taxPercentage`,
-                        selected.taxPercentage ?? 0,
-                      );
-                      setValue(`items.${index}.price`, selected.price);
-                    }}
+              // Properly register checkbox outside JSX
+              const checkboxRegister = register(`items.${index}.isCustomItem`);
+
+              return (
+                <div
+                  key={field.id}
+                  className="border p-4 rounded-xl bg-gray-50 space-y-4"
+                >
+                  <div className="grid grid-cols-1 md:grid-cols-6 gap-4">
+                    {/* Custom Toggle */}
+                    <div className="flex items-center mt-6">
+                      <input
+                        type="checkbox"
+                        {...checkboxRegister}
+                        onChange={(e) => {
+                          checkboxRegister.onChange(e); // important
+
+                          // Reset related fields when switching
+                          setValue(`items.${index}.itemId`, "");
+                          setValue(`items.${index}.itemName`, "");
+                          setValue(`items.${index}.unit`, "");
+                          setValue(`items.${index}.price`, 0);
+                          setValue(`items.${index}.taxPercentage`, 0);
+                        }}
+                        className="mr-2"
+                      />
+                      <label className="text-sm">Custom</label>
+                    </div>
+
+                    {/* MASTER ITEM SELECT */}
+                    {!isCustom && (
+                      <Select
+                        label="Item"
+                        name={`items.${index}.itemId`}
+                        options={[
+                          ...items.map((i) => ({
+                            label: `${i.itemName} (${i.itemCode})`,
+                            value: i._id,
+                          })),
+                          { label: "➕ Add New Item", value: "ADD_NEW" },
+                        ]}
+                        register={register}
+                        required={!isCustom}
+                        onChange={(e) => {
+                          if (e.target.value === "ADD_NEW") {
+                            setActiveIndex(index);
+
+                            // IMPORTANT: reset select value immediately
+                            setValue(`items.${index}.itemId`, "");
+
+                            setShowItemModal(true);
+                            return;
+                          }
+
+                          const selected = items.find(
+                            (i) => i._id === e.target.value,
+                          );
+
+                          if (!selected) return;
+
+                          setValue(
+                            `items.${index}.itemName`,
+                            selected.itemName,
+                          );
+                          setValue(`items.${index}.unit`, selected.unit);
+                          setValue(
+                            `items.${index}.taxPercentage`,
+                            selected.taxPercentage ?? 0,
+                          );
+                          setValue(`items.${index}.price`, selected.price);
+                        }}
+                      />
+                    )}
+
+                    {/* CUSTOM ITEM NAME */}
+                    {isCustom && (
+                      <Input
+                        label="Item Name"
+                        name={`items.${index}.itemName`}
+                        register={register}
+                        required
+                      />
+                    )}
+
+                    {/* UNIT */}
+                    <Input
+                      label="Unit"
+                      name={`items.${index}.unit`}
+                      readOnly={!isCustom}
+                      register={register}
+                      className={!isCustom ? "bg-gray-100" : ""}
+                      required
+                    />
+
+                    <Input
+                      label="Price"
+                      name={`items.${index}.price`}
+                      type="number"
+                      register={register}
+                      required
+                    />
+
+                    <Input
+                      label="Quantity"
+                      name={`items.${index}.quantity`}
+                      type="number"
+                      register={register}
+                      required
+                    />
+
+                    <Input
+                      label="Tax %"
+                      name={`items.${index}.taxPercentage`}
+                      register={register}
+                      className={!isCustom ? "bg-gray-100" : ""}
+                      required
+                    />
+                  </div>
+
+                  {fields.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => remove(index)}
+                      className="text-red-600 text-sm"
+                    >
+                      Remove Item
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {showItemModal && (
+              <div className="fixed inset-0 bg-black bg-opacity-40 flex justify-center items-center">
+                <div className="bg-white p-6 rounded-xl w-96 space-y-4">
+                  <h2 className="text-lg font-semibold">Add New Item</h2>
+
+                  <Input
+                    label="Item Name"
+                    value={newItemData.itemName}
+                    onChange={(e) =>
+                      setNewItemData({
+                        ...newItemData,
+                        itemName: e.target.value,
+                      })
+                    }
+                  />
+
+                  <Input
+                    label="Item Code"
+                    value={newItemData.itemCode}
+                    onChange={(e) =>
+                      setNewItemData({
+                        ...newItemData,
+                        itemCode: e.target.value,
+                      })
+                    }
                   />
 
                   <Input
                     label="Unit"
-                    name={`items.${index}.unit`}
-                    readOnly
-                    register={register}
-                    className="bg-gray-100"
+                    value={newItemData.unit}
+                    onChange={(e) =>
+                      setNewItemData({ ...newItemData, unit: e.target.value })
+                    }
                   />
 
                   <Input
                     label="Price"
-                    name={`items.${index}.price`}
                     type="number"
-                    register={register}
-                  />
-
-                  <Input
-                    label="Quantity"
-                    name={`items.${index}.quantity`}
-                    type="number"
-                    register={register}
+                    value={newItemData.price}
+                    onChange={(e) =>
+                      setNewItemData({
+                        ...newItemData,
+                        price: Number(e.target.value),
+                      })
+                    }
                   />
 
                   <Input
                     label="Tax %"
-                    name={`items.${index}.taxPercentage`}
-                    register={register}
-                    className="bg-gray-100"
+                    type="number"
+                    value={newItemData.taxPercentage}
+                    onChange={(e) =>
+                      setNewItemData({
+                        ...newItemData,
+                        taxPercentage: Number(e.target.value),
+                      })
+                    }
                   />
+
+                  <div className="flex justify-end gap-3">
+                    <button
+                      onClick={() => setShowItemModal(false)}
+                      className="px-4 py-2 border rounded"
+                    >
+                      Cancel
+                    </button>
+
+                    <button
+                      onClick={handleCreateItem}
+                      disabled={
+                        !newItemData.itemName.trim() ||
+                        !newItemData.itemCode.trim() ||
+                        !newItemData.unit.trim()
+                      }
+                      className={`px-4 py-2 rounded ${
+                        !newItemData.itemName.trim() ||
+                        !newItemData.itemCode.trim() ||
+                        !newItemData.unit.trim()
+                          ? "bg-gray-400"
+                          : "bg-blue-600 text-white"
+                      }`}
+                    >
+                      Save Item
+                    </button>
+                  </div>
                 </div>
-
-                {fields.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => remove(index)}
-                    className="text-red-600 text-sm"
-                  >
-                    Remove Item
-                  </button>
-                )}
               </div>
-            ))}
-
+            )}
             <button
               type="button"
               onClick={() =>
                 append({
                   itemId: "",
+                  isCustomItem: false,
+                  itemName: "",
                   unit: "",
                   price: 0,
                   quantity: 1,
