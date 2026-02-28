@@ -56,9 +56,7 @@ function VendorLedger() {
   /* ---------------- Load Vendors ---------------- */
 
   useEffect(() => {
-    axiosInstance.get("/contact").then((res) =>
-      setVendors(res.data.filter((v) => v.contactType === "Vendor"))
-    );
+    axiosInstance.get("/contact").then((res) => setVendors(res.data));
   }, []);
 
   /* ---------------- Load Ledger ---------------- */
@@ -175,9 +173,7 @@ function VendorLedger() {
         {/* ---------------- Ledger ---------------- */}
 
         {loading && (
-          <p className="text-center text-gray-500 py-6">
-            Loading ledger…
-          </p>
+          <p className="text-center text-gray-500 py-6">Loading ledger…</p>
         )}
 
         {!loading && visibleLedger.length > 0 && (
@@ -201,13 +197,46 @@ function VendorLedger() {
                         {new Date(l.date).toLocaleDateString()}
                       </td>
 
-                      <td className="p-3">
+                      <td className="p-3 relative group">
                         {l.type === "DEBIT" ? (
                           <div className="space-y-1">
-                            <p className="font-semibold">{l.itemName}</p>
-                            <p className="text-xs text-gray-500">
-                              Qty: {l.quantity} {l.unit}
-                            </p>
+                            {l.items?.length > 0 && (
+                              <>
+                                <p className="font-semibold">
+                                  {l.items[0].name}
+
+                                  {l.items.length === 1 && (
+                                    <span className="text-xs text-gray-500 ml-1">
+                                      — {l.items[0].quantity} {l.items[0].unit}
+                                    </span>
+                                  )}
+
+                                  {l.items.length > 1 && (
+                                    <span className="text-xs text-gray-400 ml-1">
+                                      + {l.items.length - 1} more
+                                    </span>
+                                  )}
+                                </p>
+
+                                {/* Hover Tooltip */}
+                                {l.items.length > 1 && (
+                                  <div className="absolute left-0 mt-2 hidden group-hover:block bg-white border shadow-lg rounded-lg p-3 z-20 w-64">
+                                    <p className="text-xs font-semibold mb-2 text-gray-600">
+                                      All Items
+                                    </p>
+                                    <div className="space-y-1 text-xs text-gray-700">
+                                      {l.items.map((item, i) => (
+                                        <div key={i}>
+                                          {item.name} — {item.quantity}{" "}
+                                          {item.unit}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            )}
+
                             <p className="text-xs text-gray-500">
                               Work: {l.workName || "General"}
                             </p>
@@ -220,11 +249,11 @@ function VendorLedger() {
                       </td>
 
                       <td className="p-3 text-right text-red-600">
-                        {l.debit ? `₹${l.debit}` : "—"}
+                        {l.debit ? `₹${Number(l.debit).toFixed(2)}` : "—"}
                       </td>
 
                       <td className="p-3 text-right text-green-600">
-                        {l.credit ? `₹${l.credit}` : "—"}
+                        {l.credit ? `₹${Number(l.credit).toFixed(2)}` : "—"}
                       </td>
 
                       <td className="p-3 text-right font-semibold">
@@ -252,10 +281,24 @@ function VendorLedger() {
 
                   {l.type === "DEBIT" ? (
                     <div>
-                      <p className="font-semibold">{l.itemName}</p>
-                      <p className="text-xs text-gray-500">
-                        Qty: {l.quantity} {l.unit}
-                      </p>
+                      {l.items?.length > 0 && (
+                        <p className="font-semibold">
+                          {l.items[0].name}
+
+                          {l.items.length === 1 && (
+                            <span className="text-xs text-gray-500 ml-1">
+                              — {l.items[0].quantity} {l.items[0].unit}
+                            </span>
+                          )}
+
+                          {l.items.length > 1 && (
+                            <span className="text-xs text-gray-400 ml-1">
+                              + {l.items.length - 1} more
+                            </span>
+                          )}
+                        </p>
+                      )}
+
                       <p className="text-xs text-gray-500">
                         Work: {l.workName || "General"}
                       </p>

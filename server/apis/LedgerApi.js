@@ -26,51 +26,55 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
       dateFilter.$lte = end;
     }
 
-    // 🔴 Debits
+    /* ---------------- DEBITS ---------------- */
+
     const debitQuery = { ownerId: userId, vendorId };
     if (from || to) debitQuery.transactionDate = dateFilter;
 
     const debits = await DebitTransaction.find(debitQuery)
       .populate("tenderId", "workName")
       .populate("vendorId", "name")
-      .select(
-        "transactionDate itemName quantity unit grandTotal tenderId vendorId"
-      );
+      .select("transactionDate items grandTotal tenderId vendorId");
 
-    // 🟢 Credits
+    /* ---------------- CREDITS ---------------- */
+
     const creditQuery = { ownerId: userId, vendorId };
     if (from || to) creditQuery.paymentDate = dateFilter;
 
     const credits = await CreditTransaction.find(creditQuery).select(
-      "paymentDate totalPaidAmount paymentMode"
+      "paymentDate totalPaidAmount paymentMode",
     );
 
-    // 📊 Totals
+    /* ---------------- TOTALS ---------------- */
+
     const totalPayable = debits.reduce(
       (sum, d) => sum + Number(d.grandTotal || 0),
-      0
+      0,
     );
 
     const totalPaid = credits.reduce(
       (sum, c) => sum + Number(c.totalPaidAmount || 0),
-      0
+      0,
     );
 
     const outstandingBalance = totalPayable - totalPaid;
 
-    // 📄 Ledger rows
+    /* ---------------- LEDGER ENTRIES ---------------- */
+
     const entries = [
       ...debits.map((d) => ({
         date: d.transactionDate,
         type: "DEBIT",
-        itemName: d.itemName,
-        quantity: d.quantity,
-        unit: d.unit,
-        vendorName: d.vendorId?.name,
+        items: d.items.map((i) => ({
+          name: i.itemName,
+          quantity: i.quantity,
+          unit: i.unit,
+        })),
         workName: d.tenderId?.workName,
         debit: d.grandTotal,
         credit: 0,
       })),
+
       ...credits.map((c) => ({
         date: c.paymentDate,
         type: "CREDIT",
@@ -103,13 +107,13 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
   }
 });
 
-
 LedgerApp.get("/project", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
     const { tenderId, vendorId, itemId } = req.query;
 
     /* ---------------- PROJECT SCOPE ---------------- */
+
     const projectQuery = {
       ownerId: userId,
       status: "ACTIVE",
@@ -119,51 +123,73 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
     if (tenderId) projectQuery._id = tenderId;
 
     const projects = await Tender.find(projectQuery).select(
-      "_id workName workValue balance"
+      "_id workName workValue amountUtilized",
     );
 
+    const projectIds = projects.map((p) => p._id);
+
     /* ---------------- PROJECT SUMMARY ---------------- */
+
     const projectBudget = projects.reduce(
       (sum, p) => sum + Number(p.workValue || 0),
-      0
+      0,
     );
 
     const remainingBudget = projects.reduce(
-      (sum, p) => sum + Number(p.balance || 0),
-      0
+      (sum, p) =>
+        sum + (Number(p.workValue || 0) - Number(p.amountUtilized || 0)),
+      0,
     );
 
-    const projectTotalSpent = projectBudget - remainingBudget;
+    // const projectTotalSpent = projectBudget - remainingBudget;
 
+    const projectTotalSpent = projects.reduce(
+      (sum, p) => sum + Number(p.amountUtilized || 0),
+      0,
+    );
     /* ---------------- FILTERED DEBITS ---------------- */
+
     const debitQuery = {
       ownerId: userId,
-      tenderId: { $in: projects.map((p) => p._id) },
+      tenderId: { $in: projectIds },
     };
 
     if (vendorId) debitQuery.vendorId = vendorId;
-    if (itemId) debitQuery.itemId = itemId;
 
-    const filteredDebits = await DebitTransaction.find(debitQuery)
+    // 🔥 IMPORTANT: filter inside items array
+    if (itemId) debitQuery["items.itemId"] = itemId;
+
+    const debits = await DebitTransaction.find(debitQuery)
       .populate("tenderId", "workName")
-      .populate("itemId", "itemName")
       .populate("vendorId", "name")
-      .select("transactionDate itemName quantity unit grandTotal tenderId");
+      .select("transactionDate items grandTotal tenderId vendorId");
 
-    const filteredSpent = filteredDebits.reduce(
-      (sum, d) => sum + Number(d.grandTotal || 0),
-      0
-    );
+    /* ---------------- LEDGER FLATTENING ---------------- */
 
-    /* ---------------- LEDGER ---------------- */
-    const ledger = filteredDebits.map((d) => ({
-      date: d.transactionDate,
-      project: d.tenderId?.workName || "—",
-      vendor: d.vendorId?.name || "—",
-      item: d.itemName,
-      quantity: `${d.quantity} ${d.unit}`,
-      spent: d.grandTotal,
-    }));
+    const ledger = [];
+    let filteredSpent = 0;
+
+    debits.forEach((tx) => {
+      tx.items.forEach((item) => {
+        // If item filter applied, skip non-matching items
+        if (itemId && String(item.itemId) !== String(itemId)) return;
+
+        ledger.push({
+          transactionId: tx._id,
+          date: tx.transactionDate,
+          project: tx.tenderId?.workName || "—",
+          vendor: tx.vendorId?.name || "—",
+          item: item.itemName,
+          quantity: item.quantity,
+          unit: item.unit,
+          spent: item.grandTotal,
+        });
+
+        filteredSpent += Number(item.grandTotal || 0);
+      });
+    });
+
+    /* ---------------- RESPONSE ---------------- */
 
     res.json({
       project: {
@@ -175,7 +201,7 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
       },
       filtered: {
         spent: filteredSpent,
-        transactionCount: filteredDebits.length,
+        transactionCount: debits.length, // invoice count
       },
       ledger,
     });

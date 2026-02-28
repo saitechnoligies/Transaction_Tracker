@@ -1,14 +1,14 @@
 import mongoose from "mongoose";
+import debitItemSchema from "./debitItemSchema.js";
 
 const debitTransactionSchema = new mongoose.Schema(
   {
     ownerId: {
-      type: String, // Clerk userId
+      type: String,
       required: true,
       index: true,
     },
 
-    // 🔗 Relations
     tenderId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Tender",
@@ -20,52 +20,34 @@ const debitTransactionSchema = new mongoose.Schema(
       ref: "Contact",
       required: true,
     },
-
-    itemId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Item",
-      required: true,
+    referenceNumber: {
+      type: String,
+      trim: true,
+      index: true,
     },
 
-    // 📦 Item snapshot (important!)
-    itemName: String,
-    unit: String,
-
-    // 💰 Pricing
-    price: {
-      type: Number,
-      required: true,
-      min: 0,
+    // 🔥 Multiple items here
+    items: {
+      type: [debitItemSchema],
+      validate: [(val) => val.length > 0, "At least one item required"],
     },
 
-    quantity: {
-      type: Number,
-      required: true,
-      min: 0.01,
-    },
-
-    taxPercentage: {
-      type: Number,
-      required: true,
-      min: 0,
-      max: 100,
-    },
-
-    // 📊 Calculations (stored for audit)
-    taxableAmount: Number,
-    cgst: Number,
-    sgst: Number,
-    grandTotal: Number,
+    // 🔥 Transaction totals (whole invoice)
+    totalTaxableAmount: { type: Number, required: true },
+    totalCgst: { type: Number, required: true },
+    totalSgst: { type: Number, required: true },
+    grandTotal: { type: Number, required: true },
 
     transactionDate: {
       type: Date,
-      default: Date.now,
-      index: true,
+      required: true,
     },
+
     paidAmount: {
       type: Number,
       default: 0,
     },
+
     paymentStatus: {
       type: String,
       enum: ["UNPAID", "PARTIALLY_PAID", "PAID"],
@@ -77,8 +59,21 @@ const debitTransactionSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+debitTransactionSchema.pre("save", function (next) {
+  if (this.paidAmount >= this.grandTotal) {
+    this.paymentStatus = "PAID";
+  } else if (this.paidAmount > 0) {
+    this.paymentStatus = "PARTIALLY_PAID";
+  } else {
+    this.paymentStatus = "UNPAID";
+  }
+  next();
+});
+
 const DebitTransaction = mongoose.model(
   "DebitTransaction",
   debitTransactionSchema,
 );
+
 export default DebitTransaction;

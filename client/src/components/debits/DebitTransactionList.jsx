@@ -16,7 +16,6 @@ function DebitTransactionList() {
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
-
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
           <div>
@@ -36,7 +35,7 @@ function DebitTransactionList() {
           </Link>
         </div>
 
-        {/* Skeleton */}
+        {/* Loading Skeleton */}
         {loading && (
           <div className="space-y-4 animate-pulse">
             {[...Array(5)].map((_, i) => (
@@ -49,7 +48,7 @@ function DebitTransactionList() {
           </div>
         )}
 
-        {/* Empty */}
+        {/* Empty State */}
         {!loading && transactions.length === 0 && (
           <div className="text-center py-12 text-gray-400">
             No debit transactions found.
@@ -72,8 +71,21 @@ function DebitTransactionList() {
                   >
                     <div className="flex justify-between items-start">
                       <h2 className="font-semibold wrap-break-word">
-                        {t.itemName || t.itemId?.itemName || "Unnamed Item"}
+                        {t.items?.length > 0 ? (
+                          <>
+                            {t.items[0].itemName}
+                            {t.items.length > 1 && (
+                              <span className="wrap-break-wordtext-xs text-gray-400">
+                                {" "}
+                                + {t.items.length - 1} more
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          "No Items"
+                        )}
                       </h2>
+
                       <StatusPill status={t.paymentStatus} />
                     </div>
 
@@ -93,9 +105,7 @@ function DebitTransactionList() {
                       <span>₹{t.grandTotal}</span>
                       <span
                         className={
-                          balance > 0
-                            ? "text-red-600"
-                            : "text-green-600"
+                          balance > 0 ? "text-red-600" : "text-green-600"
                         }
                       >
                         ₹{balance}
@@ -121,7 +131,7 @@ function DebitTransactionList() {
                 <thead className="bg-gray-100 text-gray-700">
                   <tr>
                     <th className="p-3 text-left">Date</th>
-                    <th className="p-3 text-left">Item</th>
+                    <th className="p-3 text-left">Items</th>
                     <th className="p-3 text-left">Vendor</th>
                     <th className="p-3 text-left">Work</th>
                     <th className="p-3 text-right">Total</th>
@@ -148,7 +158,19 @@ function DebitTransactionList() {
                         </td>
 
                         <td className="p-3 font-medium wrap-break-word">
-                          {t.itemName || t.itemId?.itemName || "Unnamed Item"}
+                          {t.items?.length > 0 ? (
+                            <>
+                              {t.items[0].itemName}
+                              {t.items.length > 1 && (
+                                <span className="text-xs text-gray-400">
+                                  {" "}
+                                  + {t.items.length - 1} more
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            "No Items"
+                          )}
                         </td>
 
                         <td className="p-3 wrap-break-word">
@@ -165,9 +187,7 @@ function DebitTransactionList() {
 
                         <td
                           className={`p-3 text-right font-semibold ${
-                            balance > 0
-                              ? "text-red-600"
-                              : "text-green-600"
+                            balance > 0 ? "text-red-600" : "text-green-600"
                           }`}
                         >
                           ₹{balance}
@@ -209,7 +229,7 @@ const StatusPill = ({ status }) => {
 
   return (
     <span
-      className={`px-3 py-1 rounded-full text-xs font-semibold ${
+      className={`px-3 py-1 rounded-full text-xs font-semibold text-center ${
         styles[status] || "bg-gray-100 text-gray-600"
       }`}
     >

@@ -19,12 +19,17 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
     const {
       tenderId,
       vendorId,
-      itemId,
-      price,
-      quantity,
-      taxPercentage,
+      items,
       notes,
+      transactionDate,
+      referenceNumber,
     } = req.body;
+
+    if (!items || items.length === 0) {
+      return res.status(400).json({
+        message: "At least one item is required",
+      });
+    }
 
     // 🔐 Validate Tender
     const tender = await Tender.findOne({
@@ -35,7 +40,9 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
     });
 
     if (!tender) {
-      return res.status(404).json({ message: "Tender not found or inactive" });
+      return res.status(404).json({
+        message: "Tender not found or inactive",
+      });
     }
 
     // 🔐 Validate Vendor
@@ -47,60 +54,102 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
     });
 
     if (!vendor) {
-      return res.status(404).json({ message: "Vendor not found" });
+      return res.status(404).json({
+        message: "Vendor not found",
+      });
     }
 
-    // 🔐 Validate Item
-    const item = await Item.findOne({
-      _id: itemId,
-      ownerId: userId,
-      isActive: true,
-    });
+    /* -----------------------------
+       🔥 Process Items
+    ------------------------------ */
 
-    if (!item) {
-      return res.status(404).json({ message: "Item not found" });
+    let totalTaxableAmount = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let grandTotal = 0;
+
+    const processedItems = [];
+
+    for (const i of items) {
+      const item = await Item.findOne({
+        _id: i.itemId,
+        ownerId: userId,
+        isActive: true,
+      });
+
+      if (!item) {
+        return res.status(404).json({
+          message: `Item not found: ${i.itemId}`,
+        });
+      }
+
+      const taxableAmount = i.price * i.quantity;
+      const taxAmount = (taxableAmount * i.taxPercentage) / 100;
+      const cgst = taxAmount / 2;
+      const sgst = taxAmount / 2;
+      const itemGrandTotal = taxableAmount + taxAmount;
+
+      totalTaxableAmount += taxableAmount;
+      totalCgst += cgst;
+      totalSgst += sgst;
+      grandTotal += itemGrandTotal;
+
+      processedItems.push({
+        itemId: item._id,
+        itemName: item.itemName,
+        unit: item.unit,
+        price: i.price,
+        quantity: i.quantity,
+        taxPercentage: i.taxPercentage,
+        taxableAmount,
+        cgst,
+        sgst,
+        grandTotal: itemGrandTotal,
+      });
     }
 
-    // 📊 Calculations (SOURCE OF TRUTH)
-    const taxableAmount = price * quantity;
-    const taxAmount = (taxableAmount * taxPercentage) / 100;
-    const cgst = taxAmount / 2;
-    const sgst = taxAmount / 2;
-    const grandTotal = taxableAmount + taxAmount;
+    /* -----------------------------
+       🔐 Prevent Tender Overuse
+    ------------------------------ */
 
-    // 🔐 Prevent over-utilization
     if (tender.amountUtilized + grandTotal > tender.workValue) {
       return res.status(400).json({
         message: "Insufficient tender balance",
       });
     }
 
-    // 💾 Save transaction
+    /* -----------------------------
+       💾 Save Debit Transaction
+    ------------------------------ */
+
     const transaction = await DebitTransaction.create({
       ownerId: userId,
       tenderId,
       vendorId,
-      itemId,
-      itemName: item.itemName,
-      unit: item.unit,
-      price,
-      quantity,
-      taxPercentage,
-      taxableAmount,
-      cgst,
-      sgst,
+      items: processedItems,
+      totalTaxableAmount,
+      totalCgst,
+      totalSgst,
       grandTotal,
+      transactionDate,
+      referenceNumber,
+
       notes,
     });
 
-    // 🔻 Update tender balance
+    /* -----------------------------
+       🔻 Update Tender Utilization
+    ------------------------------ */
+
     tender.amountUtilized += grandTotal;
     await tender.save();
 
     res.status(201).json(transaction);
   } catch (err) {
     console.error("Debit transaction error:", err);
-    res.status(500).json({ message: "Failed to record debit transaction" });
+    res.status(500).json({
+      message: "Failed to record debit transaction",
+    });
   }
 });
 
@@ -121,7 +170,9 @@ TransactionApp.get("/debit", requireAuth(), async (req, res) => {
     res.json(transactions);
   } catch (err) {
     console.error("Fetch debit transactions error:", err);
-    res.status(500).json({ message: "Failed to fetch transactions" });
+    res.status(500).json({
+      message: "Failed to fetch transactions",
+    });
   }
 });
 
@@ -144,13 +195,14 @@ TransactionApp.get("/debit/open", requireAuth(), async (req, res) => {
 
     if (vendorId) query.vendorId = vendorId;
     if (tenderId) query.tenderId = tenderId;
-    if (itemId) query.itemId = itemId;
+
+    // 🔥 FIX: filter inside items array
+    if (itemId) query["items.itemId"] = itemId;
 
     /* ---------------- Fetch ---------------- */
     const transactions = await DebitTransaction.find(query)
       .populate("vendorId", "name")
       .populate("tenderId", "workName")
-      .populate("itemId", "itemName")
       .sort({ transactionDate: -1 });
 
     /* ---------------- OPEN ONLY ---------------- */
@@ -175,26 +227,31 @@ TransactionApp.get("/debit/:id", requireAuth(), async (req, res) => {
 
     // ✅ Validate ObjectId
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return res.status(400).json({ message: "Invalid transaction ID" });
+      return res.status(400).json({
+        message: "Invalid transaction ID",
+      });
     }
 
     // ✅ Fetch + populate
     const tx = await DebitTransaction.findOne({
       _id: id,
-      ownerId: userId, // 🔒 security
+      ownerId: userId,
     })
       .populate("vendorId", "name")
-      .populate("tenderId", "workName")
-      .populate("itemId", "itemName itemCode unit");
+      .populate("tenderId", "workName");
 
     if (!tx) {
-      return res.status(404).json({ message: "Transaction not found" });
+      return res.status(404).json({
+        message: "Transaction not found",
+      });
     }
 
     res.json(tx);
   } catch (err) {
     console.error("Fetch debit transaction error:", err);
-    res.status(500).json({ message: "Failed to fetch transaction" });
+    res.status(500).json({
+      message: "Failed to fetch transaction",
+    });
   }
 });
 // 🔹 Get all credits related to a debit transaction
@@ -207,26 +264,39 @@ TransactionApp.get("/debit/:id/credits", requireAuth(), async (req, res) => {
       return res.status(400).json({ message: "Invalid debit ID" });
     }
 
-    // 1️⃣ Find allocations for this debit
+    // 🔒 Verify debit belongs to user
+    const debit = await DebitTransaction.findOne({
+      _id: id,
+      ownerId: userId,
+    });
+
+    if (!debit) {
+      return res.status(404).json({ message: "Debit not found" });
+    }
+
+    // 1️⃣ Find allocations
     const allocations = await PaymentAllocation.find({
       debitTransactionId: id,
     }).populate({
       path: "creditTransactionId",
+      match: { ownerId: userId }, // 🔒 important
       populate: [
         { path: "vendorId", select: "name" },
         { path: "tenderId", select: "workName" },
       ],
     });
 
-    // 2️⃣ Map to clean response
-    const credits = allocations.map((a) => ({
-      creditId: a.creditTransactionId._id,
-      paymentDate: a.creditTransactionId.paymentDate,
-      paymentMode: a.creditTransactionId.paymentMode,
-      referenceNo: a.creditTransactionId.referenceNo,
-      paidAmount: a.paidAmount,
-      totalPaidAmount: a.creditTransactionId.totalPaidAmount,
-    }));
+    // Remove null credits (if owner mismatch)
+    const credits = allocations
+      .filter((a) => a.creditTransactionId)
+      .map((a) => ({
+        creditId: a.creditTransactionId._id,
+        paymentDate: a.creditTransactionId.paymentDate,
+        paymentMode: a.creditTransactionId.paymentMode,
+        referenceNo: a.creditTransactionId.referenceNo,
+        paidAmount: a.paidAmount,
+        totalPaidAmount: a.creditTransactionId.totalPaidAmount,
+      }));
 
     res.json(credits);
   } catch (err) {
@@ -240,9 +310,10 @@ TransactionApp.get("/debit/:id/credits", requireAuth(), async (req, res) => {
 TransactionApp.delete("/debit/:id", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
+    const { id } = req.params;
 
     const transaction = await DebitTransaction.findOne({
-      _id: req.params.id,
+      _id: id,
       ownerId: userId,
     });
 
@@ -250,18 +321,38 @@ TransactionApp.delete("/debit/:id", requireAuth(), async (req, res) => {
       return res.status(404).json({ message: "Transaction not found" });
     }
 
-    // 🔁 Rollback tender balance
+    // 1️⃣ Find related allocations
+    const allocations = await PaymentAllocation.find({
+      debitTransactionId: transaction._id,
+    });
+
+    // 2️⃣ Update related credits
+    for (const alloc of allocations) {
+      await CreditTransaction.findByIdAndUpdate(alloc.creditTransactionId, {
+        $inc: { allocationCount: -1 },
+      });
+    }
+
+    // 3️⃣ Delete allocations
+    await PaymentAllocation.deleteMany({
+      debitTransactionId: transaction._id,
+    });
+
+    // 4️⃣ Rollback tender utilization
     await Tender.findOneAndUpdate(
       { _id: transaction.tenderId, ownerId: userId },
       { $inc: { amountUtilized: -transaction.grandTotal } },
     );
 
+    // 5️⃣ Delete debit
     await transaction.deleteOne();
 
     res.json({ message: "Debit transaction deleted successfully" });
   } catch (err) {
     console.error("Delete debit transaction error:", err);
-    res.status(500).json({ message: "Failed to delete transaction" });
+    res.status(500).json({
+      message: "Failed to delete transaction",
+    });
   }
 });
 

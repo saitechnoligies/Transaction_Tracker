@@ -9,13 +9,16 @@ import PaymentAllocation from "../models/PaymentAllocationSchema.js";
 const CreditApp = express.Router();
 
 CreditApp.post("/credit", requireAuth(), async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
   try {
     const { userId } = req.auth();
 
     const {
       vendorId,
       tenderId,
-      itemId,
+      paymentDate,
       paymentMode,
       referenceNo,
       notes,
@@ -31,82 +34,88 @@ CreditApp.post("/credit", requireAuth(), async (req, res) => {
       0,
     );
 
-    // 1️⃣ Create credit transaction
-    const credit = await CreditTransaction.create({
-      ownerId: userId,
-      vendorId,
-      tenderId,
-      itemId,
-      paymentMode,
-      referenceNo,
-      notes,
-      totalPaidAmount,
-      allocationCount: allocations.length,
-    });
+    // 1️⃣ Create credit
+    const [credit] = await CreditTransaction.create(
+      [
+        {
+          ownerId: userId,
+          vendorId,
+          tenderId,
+          paymentDate: new Date(paymentDate),
+          paymentMode,
+          referenceNo,
+          notes,
+          totalPaidAmount,
+          allocationCount: allocations.length,
+        },
+      ],
+      { session },
+    );
 
-    // 2️⃣ Process allocations one by one
+    // 2️⃣ Process allocations
     for (const alloc of allocations) {
-      // const debit = await DebitTransaction.findOne({
-      //   _id: alloc.debitTransactionId,
-      //   ownerId: userId,
-      // });
-
-      const debit = await DebitTransaction.findOne({
-        _id: alloc.debitTransactionId,
-        ownerId: userId,
-      })
+      const debit = await DebitTransaction.findOne(
+        {
+          _id: alloc.debitTransactionId,
+          ownerId: userId,
+        },
+        null,
+        { session },
+      )
         .populate("vendorId", "name")
         .populate("tenderId", "workName");
 
       if (!debit) {
-        return res.status(404).json({ message: "Debit not found" });
+        throw new Error("Debit not found");
       }
 
       const outstanding = debit.grandTotal - debit.paidAmount;
 
       if (alloc.paidAmount > outstanding) {
-        return res.status(400).json({
-          message: "Overpayment detected",
-        });
+        throw new Error("Overpayment detected");
       }
 
       debit.paidAmount += alloc.paidAmount;
-
       debit.paymentStatus =
         debit.paidAmount === debit.grandTotal ? "PAID" : "PARTIALLY_PAID";
 
-      await debit.save();
+      await debit.save({ session });
 
-      // await PaymentAllocation.create({
-      //   creditTransactionId: credit._id,
-      //   debitTransactionId: debit._id,
-      //   paidAmount: alloc.paidAmount,
+      await PaymentAllocation.create(
+        [
+          {
+            creditTransactionId: credit._id,
+            debitTransactionId: debit._id,
+            paidAmount: alloc.paidAmount,
 
-      //   debitItemName: debit.itemName,
-      //   debitDate: debit.transactionDate,
-      // });
-
-      await PaymentAllocation.create({
-        creditTransactionId: credit._id,
-        debitTransactionId: debit._id,
-        paidAmount: alloc.paidAmount,
-
-        // snapshots (NOW CORRECT)
-        debitItemName: debit.itemName,
-        debitGrandTotal: debit.grandTotal,
-        debitDate: debit.transactionDate,
-        debitVendorName: debit.vendorId?.name,
-        debitWorkName: debit.tenderId?.workName,
-      });
+            // ✅ Correct snapshot for multiple items
+            debitItemName: debit.items.map((i) => i.itemName).join(", "),
+            debitGrandTotal: debit.grandTotal,
+            debitDate: debit.transactionDate,
+            debitVendorName: debit.vendorId?.name,
+            debitWorkName: debit.tenderId?.workName,
+          },
+        ],
+        { session },
+      );
     }
+
+    await session.commitTransaction();
+    session.endSession();
 
     res.status(201).json({
       message: "Payment recorded successfully",
       creditTransactionId: credit._id,
     });
   } catch (err) {
+    await session.abortTransaction();
+    session.endSession();
+
     console.error("Credit transaction error:", err);
-    res.status(500).json({ message: "Failed to process payment" });
+
+    res.status(500).json({
+      message: err.message || "Failed to process payment",
+    });
   }
 });
 
@@ -128,9 +137,14 @@ CreditApp.get("/credit", requireAuth(), async (req, res) => {
 CreditApp.get("/credit/:id", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid credit ID" });
+    }
 
     const credit = await CreditTransaction.findOne({
-      _id: req.params.id,
+      _id: id,
       ownerId: userId,
     }).populate("vendorId", "name");
 
@@ -140,6 +154,9 @@ CreditApp.get("/credit/:id", requireAuth(), async (req, res) => {
 
     const allocations = await PaymentAllocation.find({
       creditTransactionId: credit._id,
+    }).populate({
+      path: "debitTransactionId",
+      select: "grandTotal paidAmount transactionDate",
     });
 
     res.json({ credit, allocations });
@@ -151,9 +168,14 @@ CreditApp.get("/credit/:id", requireAuth(), async (req, res) => {
 CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid credit ID" });
+    }
 
     const credit = await CreditTransaction.findOne({
-      _id: req.params.id,
+      _id: id,
       ownerId: userId,
     }).populate("vendorId", "name");
 
@@ -172,9 +194,20 @@ CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
       referenceNo: credit.referenceNo,
       vendorName: credit.vendorId?.name,
       totalPaidAmount: credit.totalPaidAmount,
+
       allocations: allocations.map((a) => ({
-        itemName: a.debitTransactionId.itemName,
+        debitId: a.debitTransactionId?._id,
+        debitDate: a.debitTransactionId?.transactionDate,
+        debitGrandTotal: a.debitTransactionId?.grandTotal,
         paidAmount: a.paidAmount,
+
+        // ✅ FULL ITEM BREAKDOWN
+        items: a.debitTransactionId?.items?.map((i) => ({
+          name: i.itemName,
+          qty: i.quantity,
+          price: i.price,
+          total: i.grandTotal,
+        })),
       })),
     };
 

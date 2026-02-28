@@ -15,7 +15,7 @@ const creditTransactionSchema = new mongoose.Schema(
 
     paymentDate: {
       type: Date,
-      default: Date.now,
+      required: true,
     },
 
     paymentMode: {

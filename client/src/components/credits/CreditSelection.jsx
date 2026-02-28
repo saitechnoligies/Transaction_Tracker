@@ -23,7 +23,7 @@ function CreditSelection() {
     axiosInstance
       .get("/contact")
       .then((res) =>
-        setVendors(res.data.filter((c) => c.contactType === "Vendor")),
+        setVendors(res.data),
       );
   }, []);
 

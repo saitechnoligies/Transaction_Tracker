@@ -23,7 +23,14 @@ const paymentAllocationSchema = new mongoose.Schema(
     },
 
     // 🔒 SNAPSHOTS (IMPORTANT)
-    debitItemName: String,
+    debitItems: [
+      {
+        itemName: String,
+        quantity: Number,
+        price: Number,
+        grandTotal: Number,
+      },
+    ],
     debitGrandTotal: Number,
     debitDate: Date,
     debitVendorName: String,

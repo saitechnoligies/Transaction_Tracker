@@ -57,11 +57,7 @@ function ProjectLedger() {
 
   useEffect(() => {
     axiosInstance.get("/tender").then((res) => setTenders(res.data || []));
-    axiosInstance
-      .get("/contact")
-      .then((res) =>
-        setVendors((res.data || []).filter((v) => v.contactType === "Vendor")),
-      );
+    axiosInstance.get("/contact").then((res) => setVendors(res.data || []));
     axiosInstance.get("/item").then((res) => setItems(res.data || []));
   }, []);
 
@@ -95,10 +91,10 @@ function ProjectLedger() {
   const vendorSummary = useMemo(() => {
     const map = {};
     ledger.forEach((l) => {
-      if (!l.vendor || !l.item || !l.quantity) return;
+      if (!l.vendor || !l.item) return;
 
-      const [qtyStr, unit] = l.quantity.split(" ");
-      const qty = Number(qtyStr || 0);
+      const qty = Number(l.quantity || 0);
+      const unit = l.unit || "";
 
       if (!map[l.vendor]) map[l.vendor] = {};
       if (!map[l.vendor][l.item]) {
@@ -117,10 +113,10 @@ function ProjectLedger() {
   const itemSummary = useMemo(() => {
     const map = {};
     ledger.forEach((l) => {
-      if (!l.item || !l.quantity) return;
+      if (!l.item) return;
 
-      const [qtyStr, unit] = l.quantity.split(" ");
-      const qty = Number(qtyStr || 0);
+      const qty = Number(l.quantity || 0);
+      const unit = l.unit || "";
 
       if (!map[l.item]) {
         map[l.item] = { qty: 0, unit, spent: 0 };
@@ -131,6 +127,33 @@ function ProjectLedger() {
     });
 
     return map;
+  }, [ledger]);
+
+  const groupedLedger = useMemo(() => {
+    const map = {};
+
+    ledger.forEach((l) => {
+      if (!map[l.transactionId]) {
+        map[l.transactionId] = {
+          date: l.date,
+          vendor: l.vendor,
+          project: l.project,
+          items: [],
+          total: 0,
+        };
+      }
+
+      map[l.transactionId].items.push({
+        name: l.item,
+        quantity: l.quantity,
+        unit: l.unit,
+        spent: l.spent,
+      });
+
+      map[l.transactionId].total += Number(l.spent || 0);
+    });
+
+    return Object.values(map);
   }, [ledger]);
 
   return (
@@ -263,7 +286,6 @@ function ProjectLedger() {
         </div>
 
         {/* Vendor Summary */}
-        {/* Vendor Summary */}
         {view === "VENDOR" &&
           Object.entries(vendorSummary).map(([vendor, items]) => (
             <div
@@ -392,22 +414,58 @@ function ProjectLedger() {
                   <tr>
                     <th className="p-3 text-left">Date</th>
                     <th className="p-3 text-left">Vendor</th>
-                    <th className="p-3 text-left">Item</th>
-                    <th className="p-3 text-left">Qty</th>
-                    <th className="p-3 text-right">Spent</th>
+                    <th className="p-3 text-left">Items</th>
+                    <th className="p-3 text-right">Total</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ledger.map((l, i) => (
+                  {groupedLedger.map((tx, i) => (
                     <tr key={i} className="border-t hover:bg-gray-50">
                       <td className="p-3">
-                        {new Date(l.date).toLocaleDateString()}
+                        {new Date(tx.date).toLocaleDateString()}
                       </td>
-                      <td className="p-3">{l.vendor}</td>
-                      <td className="p-3">{l.item}</td>
-                      <td className="p-3">{l.quantity}</td>
-                      <td className="p-3 text-right text-red-600 font-medium">
-                        ₹{Number(l.spent).toFixed(2)}
+
+                      <td className="p-3">{tx.vendor}</td>
+
+                      <td className="p-3 relative group">
+                        {tx.items.length > 0 && (
+                          <>
+                            {tx.items[0].name}
+                            {/* If only 1 item → show qty */}
+                            {tx.items.length === 1 && (
+                              <span className="text-xs text-gray-500 ml-1">
+                                — {tx.items[0].quantity} {tx.items[0].unit}
+                              </span>
+                            )}
+                            {tx.items.length > 1 && (
+                              <span className="text-xs text-gray-400">
+                                {" "}
+                                + {tx.items.length - 1} more
+                              </span>
+                            )}
+
+                            {/* Hover Tooltip */}
+                            {tx.items.length > 1 && (
+                              <div className="absolute left-0 mt-2 hidden group-hover:block bg-white border shadow-lg rounded-lg p-3 z-20 w-64">
+                                <p className="text-xs font-semibold mb-2 text-gray-600">
+                                  All Items
+                                </p>
+
+                                <div className="space-y-1 text-xs text-gray-700">
+                                  {tx.items.map((item, idx) => (
+                                    <div key={idx}>
+                                      {item.name} — {item.quantity} {item.unit}
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </td>
+
+                      <td className="p-3 text-right font-semibold text-red-600">
+                        ₹{tx.total.toFixed(2)}
                       </td>
                     </tr>
                   ))}
@@ -417,28 +475,45 @@ function ProjectLedger() {
 
             {/* Mobile Cards */}
             <div className="md:hidden space-y-4">
-              {ledger.map((l, i) => (
+              {groupedLedger.map((tx, i) => (
                 <div
                   key={i}
                   className="bg-white border rounded-2xl p-4 shadow-sm space-y-3"
                 >
-                  {/* Top Section */}
                   <div>
-                    <p className="font-semibold text-gray-800">{l.vendor}</p>
-                    <p className="text-sm text-gray-500">{l.item}</p>
+                    <p className="font-semibold text-gray-800">{tx.vendor}</p>
+                    <p className="text-sm text-gray-500">
+                      {new Date(tx.date).toLocaleDateString()}
+                    </p>
                   </div>
 
-                  {/* Meta Row */}
-                  <div className="flex justify-between text-sm text-gray-600">
-                    <span>{new Date(l.date).toLocaleDateString()}</span>
-                    <span>Qty: {l.quantity}</span>
+                  <div className="relative group">
+                    {tx.items[0]?.name}
+
+                    {tx.items.length > 1 && (
+                      <span className="text-xs text-gray-400">
+                        {" "}
+                        + {tx.items.length - 1} more
+                      </span>
+                    )}
+
+                    {tx.items.length > 1 && (
+                      <div className="absolute left-0 mt-2 hidden group-hover:block bg-white border shadow-lg rounded-lg p-3 z-20 w-64">
+                        <div className="space-y-1 text-xs text-gray-700">
+                          {tx.items.map((item, idx) => (
+                            <div key={idx}>
+                              {item.name} — {item.quantity} {item.unit}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
-                  {/* Amount */}
                   <div className="pt-2 border-t flex justify-between items-center">
-                    <span className="text-sm text-gray-500">Total Spent</span>
+                    <span className="text-sm text-gray-500">Total</span>
                     <span className="text-lg font-bold text-red-600">
-                      ₹{Number(l.spent).toFixed(2)}
+                      ₹{tx.total.toFixed(2)}
                     </span>
                   </div>
                 </div>
