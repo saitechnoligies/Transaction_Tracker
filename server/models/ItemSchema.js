@@ -24,7 +24,6 @@ const itemSchema = new mongoose.Schema(
 
     unit: {
       type: String,
-      enum: ["piece", "kg", "litre", "meter", "box"],
       required: true,
     },
 

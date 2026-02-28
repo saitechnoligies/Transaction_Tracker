@@ -88,10 +88,10 @@ function AddItem() {
                 errors={errors}
               />
 
-              <Select
+              <Input
                 label="Unit"
                 name="unit"
-                options={["piece", "kg", "litre", "meter", "box"]}
+                required
                 register={register}
                 errors={errors}
               />
