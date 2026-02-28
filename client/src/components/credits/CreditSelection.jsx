@@ -11,6 +11,7 @@ function CreditSelection() {
   const [loading, setLoading] = useState(false);
   const [payAmount, setPayAmount] = useState("");
   const [allocations, setAllocations] = useState([]);
+  const [noDue, setNoDue] = useState(false);
 
   const outstandingAmount = debits.reduce(
     (sum, d) => sum + (d.grandTotal - (d.paidAmount || 0)),
@@ -20,11 +21,7 @@ function CreditSelection() {
   /* ---------------- Load Vendors ---------------- */
 
   useEffect(() => {
-    axiosInstance
-      .get("/contact")
-      .then((res) =>
-        setVendors(res.data),
-      );
+    axiosInstance.get("/contact").then((res) => setVendors(res.data));
   }, []);
 
   /* ---------------- Fetch Outstanding ---------------- */
@@ -40,10 +37,16 @@ function CreditSelection() {
       setDebits([]);
       setAllocations([]);
       setPayAmount("");
+      setNoDue(false);
 
       const res = await axiosInstance.get("/transaction/debit/open", {
         params: { vendorId },
       });
+
+      if (!res.data || res.data.length === 0) {
+        setNoDue(true);
+        return;
+      }
 
       setDebits(res.data);
     } catch {
@@ -168,6 +171,18 @@ function CreditSelection() {
               </p>
               <p className="text-4xl sm:text-5xl font-bold text-gray-900 mt-3">
                 ₹{outstandingAmount.toFixed(2)}
+              </p>
+            </div>
+          )}
+          
+          {noDue && (
+            <div className="text-center py-12 bg-green-50 rounded-2xl border border-green-100">
+              <div className="text-5xl mb-3">🎉</div>
+              <p className="text-lg font-semibold text-green-700">
+                No Outstanding Dues
+              </p>
+              <p className="text-sm text-green-600 mt-1">
+                This vendor has no pending payments.
               </p>
             </div>
           )}
