@@ -8,7 +8,14 @@ function Select({
   errors,
   required = false,
   disabled = false,
+  onChange,
 }) {
+  const registerProps = register
+    ? register(name, {
+        required: required ? `${label} is required` : false,
+      })
+    : {};
+
   return (
     <div className="w-full max-w-full space-y-1.5">
       <label className="block text-sm font-medium text-gray-700">
@@ -18,31 +25,39 @@ function Select({
 
       <div className="relative w-full">
         <select
-  disabled={disabled}
-  {...(register
-    ? register(name, {
-        required: required ? `${label} is required` : false,
-      })
-    : {})}
-  className={`
-    w-full max-w-full box-border
-    rounded-lg border
-    px-3 py-2.5
-    text-sm
-    appearance-none
-    transition
-    ${disabled
-      ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-      : "bg-white"}
-    ${
-      errors?.[name]
-        ? "border-red-500 focus:ring-2 focus:ring-red-200"
-        : "border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
-    }
-    outline-none
-  `}
->
+          disabled={disabled}
+          {...registerProps}
+          onChange={(e) => {
+            // Call react-hook-form's internal onChange
+            if (registerProps.onChange) {
+              registerProps.onChange(e);
+            }
 
+            // Call custom onChange if provided
+            if (onChange) {
+              onChange(e);
+            }
+          }}
+          className={`
+            w-full max-w-full box-border
+            rounded-lg border
+            px-3 py-2.5
+            text-sm
+            appearance-none
+            transition
+            ${
+              disabled
+                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
+                : "bg-white"
+            }
+            ${
+              errors?.[name]
+                ? "border-red-500 focus:ring-2 focus:ring-red-200"
+                : "border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
+            }
+            outline-none
+          `}
+        >
           <option value="">Select</option>
 
           {options.map((opt) =>
@@ -54,7 +69,7 @@ function Select({
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
-            )
+            ),
           )}
         </select>
 
