@@ -212,7 +212,6 @@ function AddDebitTransaction() {
                   <Input
                     label="Tax %"
                     name={`items.${index}.taxPercentage`}
-                    readOnly
                     register={register}
                     className="bg-gray-100"
                   />
