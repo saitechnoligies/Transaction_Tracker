@@ -89,7 +89,12 @@ CreditApp.post("/credit", requireAuth(), async (req, res) => {
             paidAmount: alloc.paidAmount,
 
             // ✅ Correct snapshot for multiple items
-            debitItemName: debit.items.map((i) => i.itemName).join(", "),
+            debitItems: debit.items.map((i) => ({
+              itemName: i.itemName,
+              quantity: i.quantity,
+              price: i.price,
+              grandTotal: i.grandTotal,
+            })),
             debitGrandTotal: debit.grandTotal,
             debitDate: debit.transactionDate,
             debitVendorName: debit.vendorId?.name,
