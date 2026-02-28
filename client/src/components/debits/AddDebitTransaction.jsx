@@ -10,7 +10,6 @@ function AddDebitTransaction() {
   const [showItemModal, setShowItemModal] = useState(false);
   const [newItemData, setNewItemData] = useState({
     itemName: "",
-    itemCode: "",
     unit: "",
     price: 0,
     taxPercentage: 0,
@@ -106,10 +105,10 @@ function AddDebitTransaction() {
   };
 
   const handleCreateItem = async () => {
-    const { itemName, itemCode, unit } = newItemData;
+    const { itemName, unit } = newItemData;
 
     // 🔴 Prevent empty submission
-    if (!itemName.trim() || !itemCode.trim() || !unit.trim()) {
+    if (!itemName.trim() || !unit.trim()) {
       alert("Please fill all required fields");
       return;
     }
@@ -120,14 +119,15 @@ function AddDebitTransaction() {
       setItems((prev) => [...prev, res.data]);
 
       if (activeIndex !== null) {
-        setValue(`items.${activeIndex}.itemId`, res.data._id);
-        setValue(`items.${activeIndex}.itemName`, res.data.itemName);
-        setValue(`items.${activeIndex}.unit`, res.data.unit);
-        setValue(`items.${activeIndex}.price`, res.data.price);
-        setValue(
-          `items.${activeIndex}.taxPercentage`,
-          res.data.taxPercentage ?? 0,
-        );
+        setValue(`items.${activeIndex}`, {
+          itemId: "",
+          isCustomItem: false,
+          itemName: "",
+          unit: "",
+          price: 0,
+          quantity: 1,
+          taxPercentage: 0,
+        });
       }
 
       setShowItemModal(false);
@@ -135,7 +135,6 @@ function AddDebitTransaction() {
 
       setNewItemData({
         itemName: "",
-        itemCode: "",
         unit: "",
         price: 0,
         taxPercentage: 0,
@@ -251,7 +250,7 @@ function AddDebitTransaction() {
                         name={`items.${index}.itemId`}
                         options={[
                           ...items.map((i) => ({
-                            label: `${i.itemName} (${i.itemCode})`,
+                            label: `${i.itemName}`,
                             value: i._id,
                           })),
                           { label: "➕ Add New Item", value: "ADD_NEW" },
@@ -363,17 +362,6 @@ function AddDebitTransaction() {
                   />
 
                   <Input
-                    label="Item Code"
-                    value={newItemData.itemCode}
-                    onChange={(e) =>
-                      setNewItemData({
-                        ...newItemData,
-                        itemCode: e.target.value,
-                      })
-                    }
-                  />
-
-                  <Input
                     label="Unit"
                     value={newItemData.unit}
                     onChange={(e) =>
@@ -416,14 +404,10 @@ function AddDebitTransaction() {
                     <button
                       onClick={handleCreateItem}
                       disabled={
-                        !newItemData.itemName.trim() ||
-                        !newItemData.itemCode.trim() ||
-                        !newItemData.unit.trim()
+                        !newItemData.itemName.trim() || !newItemData.unit.trim()
                       }
                       className={`px-4 py-2 rounded ${
-                        !newItemData.itemName.trim() ||
-                        !newItemData.itemCode.trim() ||
-                        !newItemData.unit.trim()
+                        !newItemData.itemName.trim() || !newItemData.unit.trim()
                           ? "bg-gray-400"
                           : "bg-blue-600 text-white"
                       }`}

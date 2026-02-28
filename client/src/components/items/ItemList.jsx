@@ -62,9 +62,6 @@ function ItemList() {
                     {item.itemName}
                   </h2>
 
-                  <p className="text-sm text-gray-600 mt-1 wrap-break-word">
-                    Code: {item.itemCode}
-                  </p>
 
                   <p className="text-sm text-gray-800 mt-1">
                     ₹ {item.price}
@@ -102,7 +99,6 @@ function ItemList() {
                 <thead className="bg-gray-50">
                   <tr>
                     <th className="p-3 text-left">Name</th>
-                    <th className="p-3 text-center">Code</th>
                     <th className="p-3 text-center">Price</th>
                     <th className="p-3 text-center">Actions</th>
                   </tr>
@@ -115,9 +111,6 @@ function ItemList() {
                         {item.itemName}
                       </td>
 
-                      <td className="p-3 text-center wrap-break-word">
-                        {item.itemCode}
-                      </td>
 
                       <td className="p-3 text-center">
                         ₹ {item.price}

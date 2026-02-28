@@ -17,7 +17,6 @@ const itemSchema = new mongoose.Schema(
 
     itemCode: {
       type: String,
-      required: true,
       uppercase: true,
       trim: true,
     },
@@ -60,7 +59,6 @@ const itemSchema = new mongoose.Schema(
 /**
  * ❗ Prevent duplicate item codes per user
  */
-itemSchema.index({ ownerId: 1, itemCode: 1 }, { unique: true });
 
 const Item = mongoose.model("Item", itemSchema);
 export default Item;

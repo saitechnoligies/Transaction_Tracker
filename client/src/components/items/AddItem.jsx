@@ -71,13 +71,7 @@ function AddItem() {
                 errors={errors}
               />
 
-              <Input
-                label="Item Code"
-                name="itemCode"
-                required
-                register={register}
-                errors={errors}
-              />
+              
 
               <Input
                 label="Price"

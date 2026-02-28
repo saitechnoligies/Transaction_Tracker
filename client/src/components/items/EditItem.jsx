@@ -62,7 +62,6 @@ function EditItem() {
             className="grid grid-cols-1 sm:grid-cols-2 gap-5"
           >
             <Input label="Item Name" name="itemName" register={register} />
-            <Input label="Item Code" name="itemCode" register={register} />
             <Input label="Price" name="price" type="number" register={register} />
 
             <Select

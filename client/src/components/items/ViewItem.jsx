@@ -34,12 +34,6 @@ function ViewItem() {
             {/* Info Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-gray-800">
 
-              <div className="bg-gray-50 p-4 rounded-lg">
-                <p className="text-sm text-gray-500">Code</p>
-                <p className="font-medium wrap-break-word">
-                  {item.itemCode}
-                </p>
-              </div>
 
               <div className="bg-gray-50 p-4 rounded-lg">
                 <p className="text-sm text-gray-500">Unit</p>
