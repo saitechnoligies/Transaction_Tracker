@@ -100,23 +100,22 @@ ItemApp.put("/:id", requireAuth(), async (req, res) => {
 });
 
 /**
- * ❌ Soft delete item
+ * ❌ Permanent delete item
  */
 ItemApp.delete("/:id", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
 
-    const item = await Item.findOneAndUpdate(
-      { _id: req.params.id, ownerId: userId },
-      { isActive: false },
-      { new: true }
-    );
+    const item = await Item.findOneAndDelete({
+      _id: req.params.id,
+      ownerId: userId,
+    });
 
     if (!item) {
       return res.status(404).json({ message: "Item not found" });
     }
 
-    res.json({ message: "Item removed successfully" });
+    res.json({ message: "Item permanently deleted" });
   } catch (err) {
     console.error("Delete item error:", err);
     res.status(500).json({ message: "Failed to delete item" });
