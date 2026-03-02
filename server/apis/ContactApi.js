@@ -102,23 +102,22 @@ ContactApp.put("/:id", requireAuth(), async (req, res) => {
 });
 
 /**
- * ❌ Soft delete contact
+ * ❌ Hard delete contact
  */
 ContactApp.delete("/:id", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
 
-    const contact = await Contact.findOneAndUpdate(
-      { _id: req.params.id, ownerId: userId },
-      { isActive: false },
-      { new: true }
-    );
+    const contact = await Contact.findOneAndDelete({
+      _id: req.params.id,
+      ownerId: userId,
+    });
 
     if (!contact) {
       return res.status(404).json({ message: "Contact not found" });
     }
 
-    res.json({ message: "Contact removed successfully" });
+    res.json({ message: "Contact permanently deleted" });
   } catch (err) {
     console.error("Delete contact error:", err);
     res.status(500).json({ message: "Failed to delete contact" });

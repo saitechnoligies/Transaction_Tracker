@@ -13,6 +13,23 @@ function ContactList() {
       .finally(() => setLoading(false));
   }, []);
 
+  const handleDelete = async (id) => {
+    const confirmDelete = window.confirm(
+      "Are you sure you want to delete this contact?",
+    );
+    if (!confirmDelete) return;
+
+    try {
+      await axiosInstance.delete(`/contact/${id}`);
+
+      // Remove from UI instantly
+      setContacts((prev) => prev.filter((c) => c._id !== id));
+    } catch (error) {
+      console.error("Delete failed:", error);
+      alert("Failed to delete contact");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
@@ -79,6 +96,12 @@ function ContactList() {
                     >
                       Edit
                     </Link>
+                    <button
+                      onClick={() => handleDelete(c._id)}
+                      className="text-red-600 hover:underline"
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
               ))}
@@ -114,6 +137,12 @@ function ContactList() {
                         >
                           Edit
                         </Link>
+                        <button
+                          onClick={() => handleDelete(c._id)}
+                          className="text-red-600 hover:underline"
+                        >
+                          Delete
+                        </button>
                       </td>
                     </tr>
                   ))}
