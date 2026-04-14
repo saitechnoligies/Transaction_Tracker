@@ -102,7 +102,7 @@ TenderApp.put("/:id", requireAuth(), async (req, res) => {
     const tender = await Tender.findOneAndUpdate(
       { _id: req.params.id, ownerId: userId },
       safeBody,
-      { new: true, runValidators: true },
+      {   returnDocument: "after", runValidators: true },
     );
 
     if (!tender) {
@@ -126,7 +126,7 @@ TenderApp.patch("/:id/complete", requireAuth(), async (req, res) => {
     const tender = await Tender.findOneAndUpdate(
       { _id: req.params.id, ownerId: userId, status: "ACTIVE" },
       { status: "COMPLETED", completedAt: new Date() },
-      { new: true },
+  { returnDocument: "after" }
     );
 
     if (!tender) {
@@ -142,6 +142,29 @@ TenderApp.patch("/:id/complete", requireAuth(), async (req, res) => {
   }
 });
 
+TenderApp.patch("/:id/reopen", requireAuth(), async (req, res) => {
+  try {
+    const { userId } = req.auth();
+
+    const tender = await Tender.findOneAndUpdate(
+      { _id: req.params.id, ownerId: userId, status: "COMPLETED" },
+      { status: "ACTIVE", completedAt: null },
+      { returnDocument: "after" },
+    );
+
+    if (!tender) {
+      return res.status(404).json({
+        message: "Tender not found or already active",
+      });
+    }
+
+    res.json(tender);
+  } catch (err) {
+    console.error("Reopen tender error:", err);
+    res.status(500).json({ message: "Failed to reopen tender" });
+  }
+});
+
 /**
  * ❌ Soft delete / archive tender
  */
@@ -152,7 +175,7 @@ TenderApp.delete("/:id", requireAuth(), async (req, res) => {
     const tender = await Tender.findOneAndUpdate(
       { _id: req.params.id, ownerId: userId },
       { isArchived: true },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!tender) {

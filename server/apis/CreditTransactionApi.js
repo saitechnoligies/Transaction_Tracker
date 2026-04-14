@@ -2,12 +2,20 @@ import express from "express";
 import mongoose from "mongoose";
 import { requireAuth } from "@clerk/express";
 import { generatePaymentReceipt } from "../utils/generatePaymentReceipt.js";
+import { autoAllocatePayments } from "../utils/autoAllocatePayments.js";
+
 import CreditTransaction from "../models/CreditTransactionSchema.js";
-import DebitTransaction from "../models/DebitTransactionSchema.js";
 import PaymentAllocation from "../models/PaymentAllocationSchema.js";
+import DebitTransaction from "../models/DebitTransactionSchema.js";
 
 const CreditApp = express.Router();
 
+/**
+ * CREATE CREDIT PAYMENT
+ * Now supports:
+ * - unallocated payments
+ * - automatic FIFO allocation
+ */
 CreditApp.post("/credit", requireAuth(), async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -22,19 +30,18 @@ CreditApp.post("/credit", requireAuth(), async (req, res) => {
       paymentMode,
       referenceNo,
       notes,
-      allocations,
+      totalPaidAmount,
     } = req.body;
 
-    if (!allocations || allocations.length === 0) {
-      return res.status(400).json({ message: "No allocations provided" });
+    if (!totalPaidAmount || totalPaidAmount <= 0) {
+      return res.status(400).json({
+        message: "Payment amount must be greater than 0",
+      });
     }
 
-    const totalPaidAmount = allocations.reduce(
-      (sum, a) => sum + Number(a.paidAmount),
-      0,
-    );
-
-    // 1️⃣ Create credit
+    /**
+     * 1️⃣ Create credit with full amount unallocated
+     */
     const [credit] = await CreditTransaction.create(
       [
         {
@@ -46,64 +53,18 @@ CreditApp.post("/credit", requireAuth(), async (req, res) => {
           referenceNo,
           notes,
           totalPaidAmount,
-          allocationCount: allocations.length,
+
+          allocatedAmount: 0,
+          unallocatedAmount: totalPaidAmount,
         },
       ],
       { session },
     );
 
-    // 2️⃣ Process allocations
-    for (const alloc of allocations) {
-      const debit = await DebitTransaction.findOne(
-        {
-          _id: alloc.debitTransactionId,
-          ownerId: userId,
-        },
-        null,
-        { session },
-      )
-        .populate("vendorId", "name")
-        .populate("tenderId", "workName");
-
-      if (!debit) {
-        throw new Error("Debit not found");
-      }
-
-      const outstanding = debit.grandTotal - debit.paidAmount;
-
-      if (alloc.paidAmount > outstanding) {
-        throw new Error("Overpayment detected");
-      }
-
-      debit.paidAmount += alloc.paidAmount;
-      debit.paymentStatus =
-        debit.paidAmount === debit.grandTotal ? "PAID" : "PARTIALLY_PAID";
-
-      await debit.save({ session });
-
-      await PaymentAllocation.create(
-        [
-          {
-            creditTransactionId: credit._id,
-            debitTransactionId: debit._id,
-            paidAmount: alloc.paidAmount,
-
-            // ✅ Correct snapshot for multiple items
-            debitItems: debit.items.map((i) => ({
-              itemName: i.itemName,
-              quantity: i.quantity,
-              price: i.price,
-              grandTotal: i.grandTotal,
-            })),
-            debitGrandTotal: debit.grandTotal,
-            debitDate: debit.transactionDate,
-            debitVendorName: debit.vendorId?.name,
-            debitWorkName: debit.tenderId?.workName,
-          },
-        ],
-        { session },
-      );
-    }
+    /**
+     * 2️⃣ Auto allocate payment to open invoices (FIFO)
+     */
+    await autoAllocatePayments(credit, session);
 
     await session.commitTransaction();
     session.endSession();
@@ -124,13 +85,18 @@ CreditApp.post("/credit", requireAuth(), async (req, res) => {
   }
 });
 
+/**
+ * GET ALL CREDIT PAYMENTS
+ */
 CreditApp.get("/credit", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
 
     const credits = await CreditTransaction.find({ ownerId: userId })
       .populate("vendorId", "name")
-      .select("paymentDate paymentMode totalPaidAmount vendorId referenceNo")
+      .select(
+        "paymentDate paymentMode totalPaidAmount allocatedAmount unallocatedAmount vendorId referenceNo",
+      )
       .sort({ paymentDate: -1 });
 
     res.json(credits);
@@ -139,6 +105,9 @@ CreditApp.get("/credit", requireAuth(), async (req, res) => {
   }
 });
 
+/**
+ * GET SINGLE CREDIT
+ */
 CreditApp.get("/credit/:id", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
@@ -170,6 +139,9 @@ CreditApp.get("/credit/:id", requireAuth(), async (req, res) => {
   }
 });
 
+/**
+ * DOWNLOAD PAYMENT RECEIPT
+ */
 CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
@@ -206,7 +178,6 @@ CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
         debitGrandTotal: a.debitTransactionId?.grandTotal,
         paidAmount: a.paidAmount,
 
-        // ✅ FULL ITEM BREAKDOWN
         items: a.debitTransactionId?.items?.map((i) => ({
           name: i.itemName,
           qty: i.quantity,
@@ -220,6 +191,102 @@ CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
   } catch (err) {
     console.error("Receipt generation error:", err);
     res.status(500).json({ message: "Failed to generate receipt" });
+  }
+});
+
+CreditApp.delete("/credit/:id", requireAuth(), async (req, res) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const { userId } = req.auth();
+    const { id } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      await session.abortTransaction();
+      return res.status(400).json({
+        message: "Invalid credit ID",
+      });
+    }
+
+    const credit = await CreditTransaction.findOne({
+      _id: id,
+      ownerId: userId,
+    }).session(session);
+
+    if (!credit) {
+      await session.abortTransaction();
+      return res.status(404).json({
+        message: "Credit transaction not found",
+      });
+    }
+
+    /* -----------------------------
+       1️⃣ Find Allocations
+    ------------------------------ */
+
+    const allocations = await PaymentAllocation.find({
+      creditTransactionId: credit._id,
+    }).session(session);
+
+    /* -----------------------------
+       2️⃣ Reverse Debit Payments
+    ------------------------------ */
+
+    for (const alloc of allocations) {
+      const debit = await DebitTransaction.findById(
+        alloc.debitTransactionId,
+      ).session(session);
+
+      if (!debit) continue;
+
+      debit.paidAmount -= alloc.paidAmount;
+
+      if (debit.paidAmount < 0) debit.paidAmount = 0;
+
+      /* Update Payment Status */
+
+      if (debit.paidAmount === 0) {
+        debit.paymentStatus = "UNPAID";
+      } else if (debit.paidAmount < debit.grandTotal) {
+        debit.paymentStatus = "PARTIALLY_PAID";
+      } else {
+        debit.paymentStatus = "PAID";
+      }
+
+      await debit.save({ session });
+    }
+
+    /* -----------------------------
+       3️⃣ Delete Allocations
+    ------------------------------ */
+
+    await PaymentAllocation.deleteMany(
+      { creditTransactionId: credit._id },
+      { session },
+    );
+
+    /* -----------------------------
+       4️⃣ Delete Credit Transaction
+    ------------------------------ */
+
+    await CreditTransaction.deleteOne({ _id: credit._id }, { session });
+
+    await session.commitTransaction();
+
+    res.json({
+      message: "Credit transaction deleted successfully",
+    });
+  } catch (err) {
+    await session.abortTransaction();
+
+    console.error("Delete credit error:", err);
+
+    res.status(500).json({
+      message: "Failed to delete credit transaction",
+    });
+  } finally {
+    session.endSession();
   }
 });
 

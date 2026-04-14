@@ -17,6 +17,28 @@ function ViewTender() {
     axiosInstance.get(`/tender/${id}`).then((res) => setTender(res.data));
   }, [id]);
 
+  const handleComplete = async () => {
+    if (!window.confirm("Mark this tender as completed?")) return;
+
+    try {
+      const res = await axiosInstance.patch(`/tender/${id}/complete`);
+      setTender(res.data);
+    } catch {
+      alert("Failed to complete tender");
+    }
+  };
+
+  const handleReopen = async () => {
+    if (!window.confirm("Reopen this tender?")) return;
+
+    try {
+      const res = await axiosInstance.patch(`/tender/${id}/reopen`);
+      setTender(res.data);
+    } catch {
+      alert("Failed to reopen tender");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
       <div className="bg-white max-w-3xl w-full rounded-2xl shadow-xl p-4 sm:p-6">
@@ -126,7 +148,32 @@ function ViewTender() {
                 {tender.status}
               </span>
             </div>
+            {tender.completedAt && (
+  <p className="text-xs text-gray-500 mt-2">
+    Completed on: {new Date(tender.completedAt).toDateString()}
+  </p>
+)}
 
+            {/* Actions */}
+            <div className="flex gap-4 mt-4">
+              {tender.status === "ACTIVE" && (
+                <button
+                  onClick={handleComplete}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+                >
+                  Complete Tender
+                </button>
+              )}
+
+              {tender.status === "COMPLETED" && (
+                <button
+                  onClick={handleReopen}
+                  className="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600"
+                >
+                  Reopen Tender
+                </button>
+              )}
+            </div>
             {/* Back Button */}
             <div className="flex justify-end mt-6">
               <Link

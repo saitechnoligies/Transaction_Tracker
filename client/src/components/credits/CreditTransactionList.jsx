@@ -14,15 +14,30 @@ function CreditTransactionList() {
       .finally(() => setLoading(false));
   }, []);
 
+  const handleDelete = async (id) => {
+    const confirmDelete = window.confirm(
+      // "Delete this payment?\n\nThis will reverse all allocations.",
+      "Delete this payment?",
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+      await axiosInstance.delete(`/transaction/credit/${id}`);
+
+      setCredits((prev) => prev.filter((c) => c._id !== id));
+    } catch (err) {
+      console.error(err);
+      alert("Failed to delete payment");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="bg-white max-w-6xl mx-auto rounded-2xl shadow-xl p-4 sm:p-6 space-y-6">
-
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-          <h1 className="text-xl sm:text-2xl font-semibold">
-            Vendor Payments
-          </h1>
+          <h1 className="text-xl sm:text-2xl font-semibold">Vendor Payments</h1>
 
           <button
             onClick={() => navigate("/transactions/credit")}
@@ -47,9 +62,7 @@ function CreditTransactionList() {
 
         {/* Empty */}
         {!loading && credits.length === 0 && (
-          <p className="text-center text-gray-400">
-            No payments recorded
-          </p>
+          <p className="text-center text-gray-400">No payments recorded</p>
         )}
 
         {/* Data */}
@@ -70,9 +83,7 @@ function CreditTransactionList() {
                     {c.vendorId?.name || "—"}
                   </h2>
 
-                  <p className="text-sm mt-1">
-                    Mode: {c.paymentMode}
-                  </p>
+                  <p className="text-sm mt-1">Mode: {c.paymentMode}</p>
 
                   <p className="text-green-700 font-semibold mt-2">
                     ₹{Number(c.totalPaidAmount).toFixed(2)}
@@ -80,12 +91,17 @@ function CreditTransactionList() {
 
                   <div className="flex gap-3 mt-3">
                     <button
-                      onClick={() =>
-                        navigate(`/transactions/credit/${c._id}`)
-                      }
+                      onClick={() => navigate(`/transactions/credit/${c._id}`)}
                       className="text-blue-600 text-sm"
                     >
                       View
+                    </button>
+                    <button
+                      onClick={() =>
+                        navigate(`/transactions/credit/edit/${c._id}`)
+                      }
+                    >
+                      Edit
                     </button>
 
                     <a
@@ -96,6 +112,13 @@ function CreditTransactionList() {
                     >
                       Receipt
                     </a>
+
+                    <button
+                      onClick={() => handleDelete(c._id)}
+                      className="text-red-600 text-sm"
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
               ))}
@@ -116,10 +139,7 @@ function CreditTransactionList() {
 
                 <tbody className="divide-y">
                   {credits.map((c) => (
-                    <tr
-                      key={c._id}
-                      className="hover:bg-blue-50 transition"
-                    >
+                    <tr key={c._id} className="hover:bg-blue-50 transition">
                       <td className="p-3 whitespace-nowrap">
                         {new Date(c.paymentDate).toLocaleDateString()}
                       </td>
@@ -128,9 +148,7 @@ function CreditTransactionList() {
                         {c.vendorId?.name || "—"}
                       </td>
 
-                      <td className="p-3">
-                        {c.paymentMode}
-                      </td>
+                      <td className="p-3">{c.paymentMode}</td>
 
                       <td className="p-3 text-right font-semibold text-green-700">
                         ₹{Number(c.totalPaidAmount).toFixed(2)}
@@ -145,6 +163,14 @@ function CreditTransactionList() {
                         >
                           View
                         </button>
+                        <button
+                          onClick={() =>
+                            navigate(`/transactions/credit/edit/${c._id}`)
+                          }
+                          className="px-3 py-1 text-sm border rounded-lg text-yellow-600 hover:bg-yellow-50"
+                        >
+                          Edit
+                        </button>
 
                         <a
                           href={`${import.meta.env.VITE_API_URL}/transaction/credit/${c._id}/receipt`}
@@ -154,6 +180,13 @@ function CreditTransactionList() {
                         >
                           Receipt
                         </a>
+
+                        <button
+                          onClick={() => handleDelete(c._id)}
+                          className="px-3 py-1 text-sm border rounded-lg text-red-600 hover:bg-red-50"
+                        >
+                          Delete
+                        </button>
                       </td>
                     </tr>
                   ))}

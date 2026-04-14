@@ -59,11 +59,10 @@ tenderSchema.set("toJSON", { virtuals: true });
 tenderSchema.set("toObject", { virtuals: true });
 
 // ✅ Prevent over-utilization before saving
-tenderSchema.pre("save", function (next) {
+tenderSchema.pre("save", function () {
   if (this.amountUtilized > this.workValue) {
-    return next(new Error("Amount utilized cannot exceed work value"));
+    throw new Error("Amount utilized cannot exceed work value");
   }
-  next();
 });
 
 const Tender = mongoose.model("Tender", tenderSchema);

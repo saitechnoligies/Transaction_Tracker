@@ -3,12 +3,12 @@ import { useAuth } from "@clerk/clerk-react";
 import { useUser } from "../contexts/user/useUser";
 import axiosInstance from "../apis/axiosInstance";
 
-export const useInitUser = () => {
+export const useInitUser = (axiosReady) => {
   const { isSignedIn, isLoaded } = useAuth();
   const { user, setUser, setLoading } = useUser();
 
   useEffect(() => {
-
+    if (!axiosReady) return; // 🔥 wait for axios
     if (!isLoaded) return; // ⛔ wait for Clerk
 
     const init = async () => {

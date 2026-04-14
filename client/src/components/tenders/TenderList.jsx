@@ -18,21 +18,30 @@ function TenderList() {
 
     await axiosInstance.patch(`/tender/${id}/complete`);
     setTenders((prev) =>
-      prev.map((t) =>
-        t._id === id ? { ...t, status: "COMPLETED" } : t
-      )
+      prev.map((t) => (t._id === id ? { ...t, status: "COMPLETED" } : t)),
     );
+  };
+
+  const reopenTender = async (id) => {
+    if (!window.confirm("Reopen this tender?")) return;
+
+    try {
+      await axiosInstance.patch(`/tender/${id}/reopen`);
+
+      setTenders((prev) =>
+        prev.map((t) => (t._id === id ? { ...t, status: "ACTIVE" } : t)),
+      );
+    } catch (err) {
+      alert("Failed to reopen tender");
+    }
   };
 
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
-
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
-          <h1 className="text-xl sm:text-2xl font-semibold">
-            Tenders
-          </h1>
+          <h1 className="text-xl sm:text-2xl font-semibold">Tenders</h1>
 
           <Link
             to="/tenders/new"
@@ -46,10 +55,7 @@ function TenderList() {
         {loading ? (
           <div className="space-y-4 animate-pulse">
             {[...Array(5)].map((_, i) => (
-              <div
-                key={i}
-                className="bg-gray-50 p-4 rounded-xl border"
-              >
+              <div key={i} className="bg-gray-50 p-4 rounded-xl border">
                 <div className="h-4 bg-gray-300 rounded w-1/3 mb-3"></div>
                 <div className="h-3 bg-gray-200 rounded w-1/2 mb-2"></div>
                 <div className="h-3 bg-gray-200 rounded w-1/4"></div>
@@ -69,9 +75,7 @@ function TenderList() {
                     {t.workName}
                   </h2>
 
-                  <p className="text-sm text-gray-600 mt-1">
-                    ₹ {t.workValue}
-                  </p>
+                  <p className="text-sm text-gray-600 mt-1">₹ {t.workValue}</p>
 
                   <span
                     className={`inline-block mt-2 px-2 py-1 rounded text-xs ${
@@ -84,19 +88,18 @@ function TenderList() {
                   </span>
 
                   <div className="flex flex-wrap gap-4 mt-3 text-sm">
-                    <Link
-                      to={`/tenders/${t._id}`}
-                      className="text-blue-600"
-                    >
+                    <Link to={`/tenders/${t._id}`} className="text-blue-600">
                       View
                     </Link>
 
-                    <Link
-                      to={`/tenders/${t._id}/edit`}
-                      className="text-green-600"
-                    >
-                      Edit
-                    </Link>
+                    {t.status === "ACTIVE" && (
+                      <Link
+                        to={`/tenders/${t._id}/edit`}
+                        className="text-green-600"
+                      >
+                        Edit
+                      </Link>
+                    )}
 
                     {t.status === "ACTIVE" && (
                       <button
@@ -104,6 +107,15 @@ function TenderList() {
                         className="text-purple-600"
                       >
                         Complete
+                      </button>
+                    )}
+
+                    {t.status === "COMPLETED" && (
+                      <button
+                        onClick={() => reopenTender(t._id)}
+                        className="text-orange-600"
+                      >
+                        Reopen
                       </button>
                     )}
                   </div>
@@ -126,13 +138,9 @@ function TenderList() {
                 <tbody>
                   {tenders.map((t) => (
                     <tr key={t._id} className="border-t">
-                      <td className="p-3 wrap-break-word">
-                        {t.workName}
-                      </td>
+                      <td className="p-3 wrap-break-word">{t.workName}</td>
 
-                      <td className="p-3 text-center">
-                        ₹ {t.workValue}
-                      </td>
+                      <td className="p-3 text-center">₹ {t.workValue}</td>
 
                       <td className="p-3 text-center">
                         <span
@@ -154,12 +162,14 @@ function TenderList() {
                           View
                         </Link>
 
-                        <Link
-                          to={`/tenders/${t._id}/edit`}
-                          className="text-green-600"
-                        >
-                          Edit
-                        </Link>
+                        {t.status === "ACTIVE" && (
+                          <Link
+                            to={`/tenders/${t._id}/edit`}
+                            className="text-green-600"
+                          >
+                            Edit
+                          </Link>
+                        )}
 
                         {t.status === "ACTIVE" && (
                           <button
@@ -167,6 +177,15 @@ function TenderList() {
                             className="text-purple-600"
                           >
                             Complete
+                          </button>
+                        )}
+
+                        {t.status === "COMPLETED" && (
+                          <button
+                            onClick={() => reopenTender(t._id)}
+                            className="text-orange-600"
+                          >
+                            Reopen
                           </button>
                         )}
                       </td>

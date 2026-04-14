@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import axiosInstance from "../../apis/axiosInstance";
 
 function DebitTransactionList() {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
   useEffect(() => {
     axiosInstance
@@ -13,6 +14,28 @@ function DebitTransactionList() {
       .finally(() => setLoading(false));
   }, []);
 
+  const [deletingId, setDeletingId] = useState(null);
+
+  const handleDelete = async (id) => {
+    if (deletingId) return;
+
+    const confirmDelete = window.confirm(
+      "Delete this invoice?\n\nThis will reverse all payments.",
+    );
+
+    if (!confirmDelete) return;
+
+    setDeletingId(id);
+
+    try {
+      await axiosInstance.delete(`/transaction/debit/${id}`);
+      setTransactions((prev) => prev.filter((t) => t._id !== id));
+    } catch (err) {
+      alert(err.response?.data?.message || "Delete failed");
+    } finally {
+      setDeletingId(null);
+    }
+  };
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
@@ -101,7 +124,7 @@ function DebitTransactionList() {
                       Work: {t.tenderId?.workName || "General Expense"}
                     </p>
 
-                    <div className="flex justify-between mt-3 text-sm font-semibold">
+                    {/* <div className="flex justify-between mt-3 text-sm font-semibold">
                       <span>₹{t.grandTotal}</span>
                       <span
                         className={
@@ -110,15 +133,34 @@ function DebitTransactionList() {
                       >
                         ₹{balance}
                       </span>
-                    </div>
+                    </div> */}
+                    <p className="mt-3 text-sm font-semibold">
+                      Total: ₹{t.grandTotal}
+                    </p>
 
-                    <div className="mt-3 text-right">
+                    <div className="mt-3 flex gap-3 justify-end">
                       <Link
                         to={`/transactions/debit/${t._id}`}
                         className="text-blue-600 text-sm"
                       >
                         View
                       </Link>
+
+                      <button
+                        onClick={() =>
+                          navigate(`/transactions/debit/edit/${t._id}`)
+                        }
+                        className="text-yellow-600 text-sm"
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        onClick={() => handleDelete(t._id)}
+                        className="text-red-600 text-sm"
+                      >
+                        Delete
+                      </button>
                     </div>
                   </div>
                 );
@@ -135,8 +177,8 @@ function DebitTransactionList() {
                     <th className="p-3 text-left">Vendor</th>
                     <th className="p-3 text-left">Work</th>
                     <th className="p-3 text-right">Total</th>
-                    <th className="p-3 text-right">Balance</th>
-                    <th className="p-3 text-center">Status</th>
+                    {/* <th className="p-3 text-right">Balance</th> */}
+                    {/* <th className="p-3 text-center">Status</th> */}
                     <th className="p-3 text-center">Actions</th>
                   </tr>
                 </thead>
@@ -185,25 +227,41 @@ function DebitTransactionList() {
                           ₹{t.grandTotal}
                         </td>
 
-                        <td
+                        {/* <td
                           className={`p-3 text-right font-semibold ${
                             balance > 0 ? "text-red-600" : "text-green-600"
                           }`}
                         >
                           ₹{balance}
-                        </td>
+                        </td> */}
 
-                        <td className="p-3 text-center">
+                        {/* <td className="p-3 text-center">
                           <StatusPill status={t.paymentStatus} />
-                        </td>
+                        </td> */}
 
-                        <td className="p-3 text-center">
+                        <td className="p-3 text-center space-x-2">
                           <Link
                             to={`/transactions/debit/${t._id}`}
                             className="text-blue-600 hover:underline"
                           >
                             View
                           </Link>
+
+                          <button
+                            onClick={() =>
+                              navigate(`/transactions/debit/edit/${t._id}`)
+                            }
+                            className="text-yellow-600 hover:underline"
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            onClick={() => handleDelete(t._id)}
+                            className="text-red-600 hover:underline"
+                          >
+                            Delete
+                          </button>
                         </td>
                       </tr>
                     );

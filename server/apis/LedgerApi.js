@@ -1,6 +1,7 @@
 import express from "express";
 import mongoose from "mongoose";
 import { requireAuth } from "@clerk/express";
+
 import DebitTransaction from "../models/DebitTransactionSchema.js";
 import CreditTransaction from "../models/CreditTransactionSchema.js";
 import Tender from "../models/TenderSchema.js";
@@ -19,7 +20,9 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
     const { from, to } = req.query;
 
     const dateFilter = {};
+
     if (from) dateFilter.$gte = new Date(from);
+
     if (to) {
       const end = new Date(to);
       end.setHours(23, 59, 59, 999);
@@ -29,6 +32,7 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
     /* ---------------- DEBITS ---------------- */
 
     const debitQuery = { ownerId: userId, vendorId };
+
     if (from || to) debitQuery.transactionDate = dateFilter;
 
     const debits = await DebitTransaction.find(debitQuery)
@@ -39,11 +43,14 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
     /* ---------------- CREDITS ---------------- */
 
     const creditQuery = { ownerId: userId, vendorId };
+
     if (from || to) creditQuery.paymentDate = dateFilter;
 
-    const credits = await CreditTransaction.find(creditQuery).select(
-      "paymentDate totalPaidAmount paymentMode",
-    );
+    const credits = await CreditTransaction.find(creditQuery)
+      .populate("vendorId", "name")
+      .select(
+        "paymentDate paymentMode totalPaidAmount allocatedAmount unallocatedAmount",
+      );
 
     /* ---------------- TOTALS ---------------- */
 
@@ -57,7 +64,14 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
       0,
     );
 
-    const outstandingBalance = totalPayable - totalPaid;
+    let outstandingBalance = totalPayable - totalPaid;
+
+    let creditBalance = 0;
+
+    if (outstandingBalance < 0) {
+      creditBalance = Math.abs(outstandingBalance);
+      outstandingBalance = 0;
+    }
 
     /* ---------------- LEDGER ENTRIES ---------------- */
 
@@ -86,26 +100,42 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
 
     entries.sort((a, b) => new Date(a.date) - new Date(b.date));
 
+    /* ---------------- RUNNING BALANCE ---------------- */
+
     let balance = 0;
+
     const ledger = entries.map((e) => {
       balance += (e.debit || 0) - (e.credit || 0);
       return { ...e, balance };
     });
 
+    /* ---------------- RESPONSE ---------------- */
+
     res.json({
       vendorId,
       from,
       to,
-      totalPayable,
-      totalPaid,
-      outstandingBalance,
+
+      summary: {
+        totalPayable: totalPayable,
+        totalPaid: totalPaid,
+        outstandingBalance,
+        availableCredit: creditBalance,
+      },
+
       ledger,
     });
   } catch (err) {
     console.error("Vendor ledger error:", err);
-    res.status(500).json({ message: "Failed to fetch vendor ledger" });
+    res.status(500).json({
+      message: "Failed to fetch vendor ledger",
+    });
   }
 });
+
+/**
+ * 📊 Project Ledger
+ */
 
 LedgerApp.get("/project", requireAuth(), async (req, res) => {
   try {
@@ -141,12 +171,11 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
       0,
     );
 
-    // const projectTotalSpent = projectBudget - remainingBudget;
-
     const projectTotalSpent = projects.reduce(
       (sum, p) => sum + Number(p.amountUtilized || 0),
       0,
     );
+
     /* ---------------- FILTERED DEBITS ---------------- */
 
     const debitQuery = {
@@ -156,7 +185,6 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
 
     if (vendorId) debitQuery.vendorId = vendorId;
 
-    // 🔥 IMPORTANT: filter inside items array
     if (itemId) debitQuery["items.itemId"] = itemId;
 
     const debits = await DebitTransaction.find(debitQuery)
@@ -167,11 +195,11 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
     /* ---------------- LEDGER FLATTENING ---------------- */
 
     const ledger = [];
+
     let filteredSpent = 0;
 
     debits.forEach((tx) => {
       tx.items.forEach((item) => {
-        // If item filter applied, skip non-matching items
         if (itemId && String(item.itemId) !== String(itemId)) return;
 
         ledger.push({
@@ -199,15 +227,20 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
         totalSpent: projectTotalSpent,
         remainingBudget,
       },
+
       filtered: {
         spent: filteredSpent,
-        transactionCount: debits.length, // invoice count
+        transactionCount: debits.length,
       },
+
       ledger,
     });
   } catch (err) {
     console.error("Project ledger error:", err);
-    res.status(500).json({ message: "Failed to fetch project ledger" });
+
+    res.status(500).json({
+      message: "Failed to fetch project ledger",
+    });
   }
 });
 

@@ -15,6 +15,26 @@ function ViewCreditTransaction() {
       .then((res) => setCredit(res.data))
       .finally(() => setLoading(false));
   }, [id]);
+  const handleDelete = async () => {
+    const confirmDelete = window.confirm(
+      // "Are you sure?\n\nThis will reverse all allocations.",
+            "Are you sure?",
+
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+      await axiosInstance.delete(`/transaction/credit/${id}`);
+
+      alert("Payment deleted successfully");
+
+      navigate("/transactions/credit/list");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to delete payment");
+    }
+  };
 
   if (loading) {
     return (
@@ -42,12 +62,9 @@ function ViewCreditTransaction() {
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
       <div className="bg-white w-full max-w-3xl rounded-2xl shadow-xl p-4 sm:p-6 space-y-6">
-
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-          <h1 className="text-xl sm:text-2xl font-semibold">
-            Payment Details
-          </h1>
+          <h1 className="text-xl sm:text-2xl font-semibold">Payment Details</h1>
 
           <button
             onClick={() => navigate("/transactions/credit/list")}
@@ -59,9 +76,7 @@ function ViewCreditTransaction() {
 
         {/* Vendor & Date */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Detail label="Vendor">
-            {c.vendorId?.name || "—"}
-          </Detail>
+          <Detail label="Vendor">{c.vendorId?.name || "—"}</Detail>
 
           <Detail label="Payment Date">
             {new Date(c.paymentDate).toLocaleDateString()}
@@ -78,13 +93,9 @@ function ViewCreditTransaction() {
 
         {/* Payment Meta */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Detail label="Payment Mode">
-            {c.paymentMode}
-          </Detail>
+          <Detail label="Payment Mode">{c.paymentMode}</Detail>
 
-          <Detail label="Reference No">
-            {c.referenceNo || "—"}
-          </Detail>
+          <Detail label="Reference No">{c.referenceNo || "—"}</Detail>
         </div>
 
         {/* Notes */}
@@ -105,6 +116,13 @@ function ViewCreditTransaction() {
           >
             Download Receipt
           </a>
+
+          <button
+            onClick={handleDelete}
+            className="w-full sm:w-auto px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
+          >
+            Delete Payment
+          </button>
         </div>
       </div>
     </div>

@@ -60,7 +60,7 @@ const debitTransactionSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-debitTransactionSchema.pre("save", function (next) {
+debitTransactionSchema.pre("save", function () {
   if (this.paidAmount >= this.grandTotal) {
     this.paymentStatus = "PAID";
   } else if (this.paidAmount > 0) {
@@ -68,7 +68,6 @@ debitTransactionSchema.pre("save", function (next) {
   } else {
     this.paymentStatus = "UNPAID";
   }
-  next();
 });
 
 const DebitTransaction = mongoose.model(

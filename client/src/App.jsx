@@ -29,15 +29,21 @@ import VendorLedger from "./components/VendorLedger";
 import ProjectLedger from "./components/ProjectLedger";
 import { Toaster } from "react-hot-toast";
 import ProtectedRoute from "./components/ProtectedRoute";
+import EditDebitTransaction from "./components/debits/EditDebitTransaction";
+import VendorPayment from "./components/credits/VendorPayment";
+import EditCredit from "./components/credits/EditCredit";
 
 function App() {
   const axiosReady = useAxiosAuth();
-  useInitUser();
+  useInitUser(axiosReady);
 
   if (!axiosReady) {
     return null;
   }
 
+
+
+  
   const browserRouterObj = createBrowserRouter([
     {
       path: "",
@@ -68,8 +74,12 @@ function App() {
         { path: "transactions/debit", element: <DebitTransactionList /> },
         { path: "transactions/debit/new", element: <AddDebitTransaction /> },
         { path: "transactions/debit/:id", element: <ViewDebitTransaction /> },
+                { path: "transactions/debit/edit/:id", element: <EditDebitTransaction /> },
 
-        { path: "transactions/credit", element: <CreditSelection /> },
+        { path: "transactions/credit", element: <VendorPayment /> },
+        { path: "transactions/credit/edit/:id", element: <EditCredit /> },
+
+        // { path: "transactions/credit", element: <CreditSelection /> },
         { path: "transactions/credit/pay", element: <MakePayment /> },
         {
           path: "transactions/credit/list",

@@ -9,6 +9,7 @@ function Select({
   required = false,
   disabled = false,
   onChange,
+  value,
 }) {
   const registerProps = register
     ? register(name, {
@@ -27,6 +28,7 @@ function Select({
         <select
           disabled={disabled}
           {...registerProps}
+          value={value} // ✅ ADD THIS
           onChange={(e) => {
             // Call react-hook-form's internal onChange
             if (registerProps.onChange) {

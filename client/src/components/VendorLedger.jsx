@@ -77,9 +77,9 @@ function VendorLedger() {
 
       setLedger(res.data.ledger || []);
       setSummary({
-        totalPayable: Number(res.data.totalPayable || 0),
-        totalPaid: Number(res.data.totalPaid || 0),
-        outstandingBalance: Number(res.data.outstandingBalance || 0),
+        totalPayable: Number(res.data.summary.totalPayable || 0),
+        totalPaid: Number(res.data.summary.totalPaid || 0),
+        outstandingBalance: Number(res.data.summary.outstandingBalance || 0),
       });
     } finally {
       setLoading(false);

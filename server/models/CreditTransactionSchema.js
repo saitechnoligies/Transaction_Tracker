@@ -39,10 +39,17 @@ const creditTransactionSchema = new mongoose.Schema(
       required: true,
       min: 0.01,
     },
-    allocationCount: {
+    allocatedAmount: {
       type: Number,
       default: 0,
     },
+
+    unallocatedAmount: {
+      type: Number,
+      default: function () {
+        return this.totalPaidAmount;
+      },
+    }
   },
   { timestamps: true },
 );
