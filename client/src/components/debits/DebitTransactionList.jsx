@@ -147,10 +147,19 @@ function DebitTransactionList() {
                       </Link>
 
                       <button
-                        onClick={() =>
-                          navigate(`/transactions/debit/edit/${t._id}`)
-                        }
-                        className="text-yellow-600 text-sm"
+                        onClick={() => {
+                          if (t.isInstant) {
+                            alert("Instant transactions cannot be edited");
+                            return;
+                          }
+                          navigate(`/transactions/debit/edit/${t._id}`);
+                        }}
+                        disabled={t.isInstant}
+                        className={`text-sm ${
+                          t.isInstant
+                            ? "text-gray-400 cursor-not-allowed"
+                            : "text-yellow-600"
+                        }`}
                       >
                         Edit
                       </button>
@@ -248,10 +257,24 @@ function DebitTransactionList() {
                           </Link>
 
                           <button
-                            onClick={() =>
-                              navigate(`/transactions/debit/edit/${t._id}`)
+                            onClick={() => {
+                              if (t.isInstant) {
+                                alert("Instant transactions cannot be edited");
+                                return;
+                              }
+                              navigate(`/transactions/debit/edit/${t._id}`);
+                            }}
+                            disabled={t.isInstant}
+                            className={`${
+                              t.isInstant
+                                ? "text-gray-400 cursor-not-allowed"
+                                : "text-yellow-600 hover:underline"
+                            }`}
+                            title={
+                              t.isInstant
+                                ? "Instant transactions cannot be edited"
+                                : "Edit"
                             }
-                            className="text-yellow-600 hover:underline"
                           >
                             Edit
                           </button>

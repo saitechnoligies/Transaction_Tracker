@@ -120,8 +120,22 @@ function ViewDebitTransaction() {
               ← Back
             </Link>
             <button
-              onClick={() => navigate(`/transactions/debit/edit/${tx._id}`)}
-              className="px-4 py-2 bg-yellow-500 text-white rounded-lg"
+              onClick={() => {
+                if (tx.isInstant) {
+                  alert("Instant transactions cannot be edited");
+                  return;
+                }
+                navigate(`/transactions/debit/edit/${tx._id}`);
+              }}
+              disabled={tx.isInstant}
+              className={`px-4 py-2 rounded-lg text-white ${
+                tx.isInstant
+                  ? "bg-gray-400 cursor-not-allowed"
+                  : "bg-yellow-500 hover:bg-yellow-600"
+              }`}
+              title={
+                tx.isInstant ? "Instant transactions cannot be edited" : "Edit"
+              }
             >
               Edit
             </button>
@@ -291,12 +305,9 @@ function ViewDebitTransaction() {
             </p>
           </div>
         )} */}
-        
-        
-        {/* Payment History */}
-{/* below is the part  */}
 
-        
+        {/* Payment History */}
+        {/* below is the part  */}
       </div>
     </div>
   );
@@ -351,7 +362,6 @@ const StatusPill = ({ status }) => {
 };
 
 export default ViewDebitTransaction;
-
 
 // {/* Payment History */}
 //         <div className="px-4 sm:px-6 pb-8">

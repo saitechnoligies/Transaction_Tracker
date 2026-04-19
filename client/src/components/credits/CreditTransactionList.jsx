@@ -97,9 +97,21 @@ function CreditTransactionList() {
                       View
                     </button>
                     <button
-                      onClick={() =>
-                        navigate(`/transactions/credit/edit/${c._id}`)
-                      }
+                      onClick={() => {
+                        if (c.isInstant) {
+                          alert(
+                            "This payment cannot be edited because it was created from an instant transaction.",
+                          );
+                          return;
+                        }
+                        navigate(`/transactions/credit/edit/${c._id}`);
+                      }}
+                      disabled={c.isInstant}
+                      className={`text-sm ${
+                        c.isInstant
+                          ? "text-gray-400 cursor-not-allowed"
+                          : "text-yellow-600"
+                      }`}
                     >
                       Edit
                     </button>
@@ -114,8 +126,21 @@ function CreditTransactionList() {
                     </a>
 
                     <button
-                      onClick={() => handleDelete(c._id)}
-                      className="text-red-600 text-sm"
+                      onClick={() => {
+                        if (c.isInstant) {
+                          alert(
+                            "This payment cannot be deleted because it was created from an instant transaction.",
+                          );
+                          return;
+                        }
+                        handleDelete(c._id);
+                      }}
+                      disabled={c.isInstant}
+                      className={`text-sm ${
+                        c.isInstant
+                          ? "text-gray-400 cursor-not-allowed"
+                          : "text-red-600"
+                      }`}
                     >
                       Delete
                     </button>
@@ -163,11 +188,23 @@ function CreditTransactionList() {
                         >
                           View
                         </button>
+                        
                         <button
-                          onClick={() =>
-                            navigate(`/transactions/credit/edit/${c._id}`)
-                          }
-                          className="px-3 py-1 text-sm border rounded-lg text-yellow-600 hover:bg-yellow-50"
+                          onClick={() => {
+                            if (c.isInstant) {
+                              alert(
+                                "This payment cannot be edited because it was created from an instant transaction.",
+                              );
+                              return;
+                            }
+                            navigate(`/transactions/credit/edit/${c._id}`);
+                          }}
+                          disabled={c.isInstant}
+                          className={`px-3 py-1 text-sm border rounded-lg ${
+                            c.isInstant
+                              ? "text-gray-400 cursor-not-allowed"
+                              : "text-yellow-600 hover:bg-yellow-50"
+                          }`}
                         >
                           Edit
                         </button>
@@ -182,8 +219,21 @@ function CreditTransactionList() {
                         </a>
 
                         <button
-                          onClick={() => handleDelete(c._id)}
-                          className="px-3 py-1 text-sm border rounded-lg text-red-600 hover:bg-red-50"
+                          onClick={() => {
+                            if (c.isInstant) {
+                              alert(
+                                "This payment cannot be deleted because it was created from an instant transaction.",
+                              );
+                              return;
+                            }
+                            handleDelete(c._id);
+                          }}
+                          disabled={c.isInstant}
+                          className={`px-3 py-1 text-sm border rounded-lg ${
+                            c.isInstant
+                              ? "text-gray-400 cursor-not-allowed"
+                              : "text-red-600 hover:bg-red-50"
+                          }`}
                         >
                           Delete
                         </button>

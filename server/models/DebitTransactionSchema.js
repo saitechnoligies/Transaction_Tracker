@@ -55,6 +55,12 @@ const debitTransactionSchema = new mongoose.Schema(
       index: true,
     },
 
+    isInstant: {
+      type: Boolean,
+      default: false,
+      index: true, // 🔥 ADD THIS
+    },
+
     notes: String,
   },
   { timestamps: true },

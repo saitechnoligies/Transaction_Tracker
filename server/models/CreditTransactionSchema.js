@@ -49,7 +49,18 @@ const creditTransactionSchema = new mongoose.Schema(
       default: function () {
         return this.totalPaidAmount;
       },
-    }
+    },
+
+    isInstant: {
+      type: Boolean,
+      default: false,
+    },
+
+    sourceDebitId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "DebitTransaction",
+      index: true, // 🔥 helps delete queries faster
+    },
   },
   { timestamps: true },
 );

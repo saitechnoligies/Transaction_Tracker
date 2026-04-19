@@ -16,6 +16,7 @@ const TransactionApp = express.Router();
 //
 // 🔹 CREATE DEBIT TRANSACTION
 //
+
 TransactionApp.post("/debit", requireAuth(), async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -30,6 +31,12 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
       notes,
       transactionDate,
       referenceNumber,
+
+      // 🔥 NEW FIELDS
+      paymentType,
+      paidAmount,
+      paymentDate,
+      paymentMode,
     } = req.body;
 
     if (!items || items.length === 0) {
@@ -58,6 +65,19 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
 
     if (!vendor) {
       throw new Error("Vendor not found");
+    }
+
+    /* 🔥 INSTANT VALIDATION */
+    if (paymentType === "INSTANT") {
+      if (!paidAmount || paidAmount <= 0) {
+        throw new Error("Invalid payment amount");
+      }
+      if (!paymentDate) {
+        throw new Error("Payment date is required");
+      }
+      if (!paymentMode) {
+        throw new Error("Payment mode is required");
+      }
     }
 
     /* ---------------- ITEM PROCESSING ---------------- */
@@ -111,7 +131,6 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
 
       const cgst = taxAmount / 2;
       const sgst = taxAmount / 2;
-
       const itemGrandTotal = taxableAmount + taxAmount;
 
       totalTaxableAmount += taxableAmount;
@@ -139,7 +158,7 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
 
     /* ---------------- CREATE DEBIT ---------------- */
 
-    const [transaction] = await DebitTransaction.create(
+    const [debit] = await DebitTransaction.create(
       [
         {
           ownerId: userId,
@@ -153,6 +172,10 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
           transactionDate,
           referenceNumber,
           notes,
+          paidAmount: 0,
+          paymentStatus: "UNPAID",
+
+          isInstant: paymentType === "INSTANT",
         },
       ],
       { session },
@@ -163,7 +186,65 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
     tender.amountUtilized += grandTotal;
     await tender.save({ session });
 
-    /* ---------------- AUTO ALLOCATION ---------------- */
+    /* =====================================================
+       🔥 INSTANT PAYMENT LOGIC (CORRECT + SAFE)
+    ====================================================== */
+
+    if (paymentType === "INSTANT") {
+      const [credit] = await CreditTransaction.create(
+        [
+          {
+            ownerId: userId,
+            vendorId,
+            tenderId,
+            paymentDate: new Date(paymentDate),
+            paymentMode,
+            totalPaidAmount: paidAmount,
+            allocatedAmount: 0,
+            unallocatedAmount: paidAmount,
+
+            isInstant: true,
+            sourceDebitId: debit._id,
+          },
+        ],
+        { session },
+      );
+
+      // 🔥 FORCE allocation to THIS debit first
+      const allocationAmount = Math.min(paidAmount, debit.grandTotal);
+
+      debit.paidAmount += allocationAmount;
+
+      if (debit.paidAmount >= debit.grandTotal) {
+        debit.paymentStatus = "PAID";
+      } else if (debit.paidAmount > 0) {
+        debit.paymentStatus = "PARTIALLY_PAID";
+      }
+
+      await debit.save({ session });
+
+      await PaymentAllocation.create(
+        [
+          {
+            creditTransactionId: credit._id,
+            debitTransactionId: debit._id,
+            paidAmount: allocationAmount,
+          },
+        ],
+        { session },
+      );
+
+      credit.allocatedAmount += allocationAmount;
+      credit.unallocatedAmount -= allocationAmount;
+      await credit.save({ session });
+
+      // 🔥 allocate remaining normally
+      if (credit.unallocatedAmount > 0) {
+        await autoAllocatePayments(credit, session);
+      }
+    }
+
+    /* ---------------- GLOBAL AUTO ALLOCATION ---------------- */
 
     const credits = await CreditTransaction.find({
       vendorId,
@@ -183,7 +264,7 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
 
     res.status(201).json({
       message: "Debit transaction created successfully",
-      transaction,
+      debit,
     });
   } catch (err) {
     await session.abortTransaction();
@@ -469,6 +550,14 @@ TransactionApp.put("/debit/:id", requireAuth(), async (req, res) => {
       return res.status(404).json({ message: "Debit not found" });
     }
 
+    if (debit.isInstant) {
+      await session.abortTransaction();
+
+      return res.status(400).json({
+        message: "Instant transactions cannot be edited",
+      });
+    }
+
     const oldTotal = debit.grandTotal;
 
     /* ---------------- VALIDATIONS ---------------- */
@@ -675,29 +764,72 @@ TransactionApp.delete("/debit/:id", requireAuth(), async (req, res) => {
       return res.status(404).json({ message: "Transaction not found" });
     }
 
+    /* ---------------- GET ALLOCATIONS ---------------- */
+
     const allocations = await PaymentAllocation.find({
       debitTransactionId: transaction._id,
     }).session(session);
 
-    for (const alloc of allocations) {
-      const credit = await CreditTransaction.findById(
-        alloc.creditTransactionId,
-      ).session(session);
+    /* ---------------- PREVENT DOUBLE PROCESSING ---------------- */
 
-      if (credit) {
-        credit.allocatedAmount -= alloc.paidAmount;
-        credit.unallocatedAmount += alloc.paidAmount;
+    const processedCredits = new Set();
+
+    /* ---------------- PROCESS EACH CREDIT ---------------- */
+
+    for (const alloc of allocations) {
+      const creditId = String(alloc.creditTransactionId);
+
+      // ✅ skip already processed credits
+      if (processedCredits.has(creditId)) continue;
+      processedCredits.add(creditId);
+
+      const credit =
+        await CreditTransaction.findById(creditId).session(session);
+      if (!credit) continue;
+
+      /* ---------------- INSTANT CREDIT ---------------- */
+
+      if (
+        credit.isInstant &&
+        String(credit.sourceDebitId) === String(transaction._id)
+      ) {
+        // 🔥 delete instant credit completely
+        await CreditTransaction.deleteOne({ _id: credit._id }, { session });
+      } else {
+        /* ---------------- NORMAL CREDIT ---------------- */
+
+        // collect all allocations of this credit linked to this debit
+        const relatedAllocations = allocations.filter(
+          (a) => String(a.creditTransactionId) === creditId,
+        );
+
+        let totalToRestore = 0;
+
+        for (const a of relatedAllocations) {
+          totalToRestore += a.paidAmount;
+        }
+
+        // restore credit balance
+        credit.allocatedAmount -= totalToRestore;
+        credit.unallocatedAmount += totalToRestore;
+
+        if (credit.allocatedAmount < 0) credit.allocatedAmount = 0;
 
         await credit.save({ session });
 
+        // re-run allocation (FIFO)
         await autoAllocatePayments(credit, session);
       }
     }
+
+    /* ---------------- DELETE ALLOCATIONS ---------------- */
 
     await PaymentAllocation.deleteMany(
       { debitTransactionId: transaction._id },
       { session },
     );
+
+    /* ---------------- UPDATE TENDER ---------------- */
 
     await Tender.findOneAndUpdate(
       { _id: transaction.tenderId, ownerId: userId },
@@ -705,12 +837,17 @@ TransactionApp.delete("/debit/:id", requireAuth(), async (req, res) => {
       { session },
     );
 
+    /* ---------------- DELETE DEBIT ---------------- */
+
     await DebitTransaction.deleteOne({ _id: transaction._id }, { session });
+
+    /* ---------------- COMMIT ---------------- */
 
     await session.commitTransaction();
 
     res.json({
-      message: "Debit transaction deleted and allocations safely restored",
+      message:
+        "Debit deleted successfully (instant credits removed, normal credits restored)",
     });
   } catch (err) {
     await session.abortTransaction();
@@ -718,7 +855,7 @@ TransactionApp.delete("/debit/:id", requireAuth(), async (req, res) => {
     console.error("Delete debit transaction error:", err);
 
     res.status(500).json({
-      message: "Failed to delete transaction safely",
+      message: err.message || "Failed to delete transaction safely",
     });
   } finally {
     session.endSession();

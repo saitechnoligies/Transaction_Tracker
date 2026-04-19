@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import axiosInstance from "../../apis/axiosInstance";
 import { useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 
 function VendorPayment({ editMode = false, initialData, onSubmit }) {
+  const navigate = useNavigate();
   const [vendors, setVendors] = useState([]);
   const [vendorId, setVendorId] = useState("");
 
@@ -132,6 +134,7 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
       });
 
       toast.success("Payment recorded");
+      navigate("/transactions/credit/list");
     } catch (err) {
       toast.error("Payment failed");
     }
@@ -152,9 +155,10 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
       setReferenceNo(initialData.referenceNo);
       setNotes(initialData.notes);
       setLoaded(true);
-    }
-  }, [initialData]);
 
+      loadVendorData();
+    }
+  }, [initialData, loadVendorData]);
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
       <div className="bg-white w-full max-w-4xl rounded-2xl shadow-xl">
@@ -292,9 +296,18 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
                     />
 
                     {editMode && (
-                      <p className="text-sm text-gray-500 mt-2">
-                        Original payment: ₹{initialData?.originalAmount}
-                      </p>
+                      <div className="mt-2 p-3 bg-gray-50 rounded-lg border text-sm">
+                        <p className="text-gray-600">
+                          Original payment:{" "}
+                          <span className="font-medium">
+                            ₹{initialData?.originalAmount}
+                          </span>
+                        </p>
+
+                        <p className="text-gray-500 text-xs mt-1">
+                          Max allowed: ₹{effectiveOutstanding.toFixed(2)}
+                        </p>
+                      </div>
                     )}
 
                     {/* 🔴 Warning */}
@@ -371,7 +384,7 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
               <div className="flex justify-end pt-4 border-t">
                 <button
                   onClick={handleSubmit}
-                  disabled={Number(amount) > outstanding}
+                  disabled={!amount || Number(amount) > effectiveOutstanding}
                   className="px-8 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 disabled:opacity-40"
                 >
                   Confirm Payment

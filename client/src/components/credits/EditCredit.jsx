@@ -33,17 +33,18 @@ function EditCredit() {
 
   const handleUpdate = async (data) => {
     const confirmEdit = window.confirm(
-      "This will recreate the payment. Continue?",
+      "Are you sure you want to update this payment?",
     );
 
     if (!confirmEdit) return;
-    try {
-      // 🔥 Step 1: delete old
-      await axiosInstance.delete(`/transaction/credit/${id}`);
 
-      // 🔥 Step 2: create new
-      await axiosInstance.post("/transaction/credit", {
-        ...data,
+    try {
+      await axiosInstance.put(`/transaction/credit/${id}`, {
+        vendorId: data.vendorId,
+        paymentDate: data.paymentDate,
+        paymentMode: data.paymentMode,
+        referenceNo: data.referenceNo,
+        notes: data.notes,
         totalPaidAmount: Number(data.amount),
       });
 

@@ -18,7 +18,7 @@ function ViewCreditTransaction() {
   const handleDelete = async () => {
     const confirmDelete = window.confirm(
       // "Are you sure?\n\nThis will reverse all allocations.",
-            "Are you sure?",
+      "Are you sure?",
 
     );
 
@@ -118,8 +118,26 @@ function ViewCreditTransaction() {
           </a>
 
           <button
-            onClick={handleDelete}
-            className="w-full sm:w-auto px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
+            onClick={() => {
+              if (c.isInstant) {
+                alert(
+                  "This payment cannot be deleted because it was created from an instant transaction.",
+                );
+                return;
+              }
+              handleDelete();
+            }}
+            disabled={c.isInstant}
+            className={`w-full sm:w-auto px-6 py-2 rounded-lg text-white ${
+              c.isInstant
+                ? "bg-gray-400 cursor-not-allowed"
+                : "bg-red-600 hover:bg-red-700"
+            }`}
+            title={
+              c.isInstant
+                ? "Instant payments cannot be deleted"
+                : "Delete Payment"
+            }
           >
             Delete Payment
           </button>

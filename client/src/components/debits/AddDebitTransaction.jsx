@@ -7,6 +7,8 @@ import Select from "../Select";
 
 function AddDebitTransaction() {
   const navigate = useNavigate();
+  const [paymentType, setPaymentType] = useState("CREDIT");
+  const [paymentMode, setPaymentMode] = useState("");
   const [showItemModal, setShowItemModal] = useState(false);
   const [newItemData, setNewItemData] = useState({
     itemName: "",
@@ -81,7 +83,14 @@ function AddDebitTransaction() {
   /* ---------------- SUBMIT ---------------- */
   const onSubmit = async (data) => {
     try {
-      await axiosInstance.post("/transaction/debit", {
+      if (paymentType === "INSTANT") {
+        if (paymentType === "INSTANT") {
+          if (!transactionDate || !paymentMode) {
+            return alert("Please select transaction date and payment mode");
+          }
+        }
+      }
+      const payload = {
         tenderId: data.tenderId,
         vendorId: data.vendorId,
         referenceNumber: data.referenceNumber,
@@ -95,9 +104,22 @@ function AddDebitTransaction() {
           taxPercentage: Number(i.taxPercentage),
         })),
         notes: data.notes,
-      });
 
-      alert("✅ Debit transaction recorded successfully");
+        // 🔥 ADD THIS
+        paymentType,
+      };
+
+      // 🔥 Instant logic
+      if (paymentType === "INSTANT") {
+        payload.paidAmount = totals.grandTotal;
+        payload.paymentStatus = "PAID";
+        payload.paymentDate = transactionDate;
+        payload.paymentMode = paymentMode;
+      }
+
+      await axiosInstance.post("/transaction/debit", payload);
+
+      alert("✅ Transaction recorded");
       navigate("/transactions/debit");
     } catch (err) {
       alert(err.response?.data?.message || "Failed to save transaction");
@@ -143,6 +165,11 @@ function AddDebitTransaction() {
       alert(err.response?.data?.message || "Failed to create item");
     }
   };
+
+  const transactionDate = useWatch({
+    control,
+    name: "transactionDate",
+  });
 
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
@@ -451,7 +478,55 @@ function AddDebitTransaction() {
             placeholder="Additional notes (optional)"
             className="w-full border rounded-lg p-3 focus:ring-2 focus:ring-blue-500"
           />
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-gray-700">
+              Payment Type
+            </label>
 
+            <div className="flex gap-4">
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  value="CREDIT"
+                  checked={paymentType === "CREDIT"}
+                  onChange={() => setPaymentType("CREDIT")}
+                />
+                Pay Later
+              </label>
+
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  value="INSTANT"
+                  checked={paymentType === "INSTANT"}
+                  onChange={() => setPaymentType("INSTANT")}
+                />
+                Instant Payment
+              </label>
+            </div>
+          </div>
+          {paymentType === "INSTANT" && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <Input
+                label="Payment Date"
+                type="date"
+                value={transactionDate || ""}
+                readOnly
+              />
+
+              <Select
+                label="Payment Mode"
+                value={paymentMode}
+                onChange={(e) => setPaymentMode(e.target.value)}
+                options={[
+                  { label: "Cash", value: "CASH" },
+                  { label: "UPI", value: "UPI" },
+                  { label: "Bank Transfer", value: "BANK" },
+                ]}
+                required
+              />
+            </div>
+          )}
           {/* Submit */}
           <div className="flex justify-end">
             <button className="px-8 py-2 bg-blue-600 text-white rounded-xl">
