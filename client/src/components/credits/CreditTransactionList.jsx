@@ -34,23 +34,26 @@ function CreditTransactionList() {
 
   const handleReceipt = async (id) => {
     try {
-      const response = await axiosInstance.get(
+      const { data } = await axiosInstance.get(
         `/transaction/credit/${id}/receipt`,
         {
           responseType: "blob",
         },
       );
 
-      const file = new Blob([response.data], {
-        type: "application/pdf",
-      });
+      const pdfUrl = URL.createObjectURL(data);
 
-      const url = window.URL.createObjectURL(file);
+      const newTab = window.open(pdfUrl, "_blank");
 
-      window.open(url, "_blank");
+      if (!newTab) {
+        alert("Please allow pop-ups to view the receipt.");
+      }
+
+      // Release memory after a minute
+      setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
     } catch (err) {
       console.error(err);
-      alert("Failed to download receipt");
+      alert("Unable to open receipt.");
     }
   };
 
