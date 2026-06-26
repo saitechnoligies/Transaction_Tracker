@@ -138,14 +138,21 @@ function CreditTransactionList() {
                       Edit
                     </button>
 
-                    <a
+                    {/* <a
                       href={`${import.meta.env.VITE_API_URL}/transaction/credit/${c._id}/receipt`}
                       target="_blank"
                       rel="noreferrer"
                       className="text-green-600 text-sm"
                     >
                       Receipt
-                    </a>
+                    </a> */}
+
+                    <button
+                      onClick={() => handleReceipt(c._id)}
+                      className="text-green-600 text-sm"
+                    >
+                      Receipt
+                    </button>
 
                     <button
                       onClick={() => {
