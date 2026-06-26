@@ -32,6 +32,28 @@ function CreditTransactionList() {
     }
   };
 
+  const handleReceipt = async (id) => {
+    try {
+      const response = await axiosInstance.get(
+        `/transaction/credit/${id}/receipt`,
+        {
+          responseType: "blob",
+        },
+      );
+
+      const file = new Blob([response.data], {
+        type: "application/pdf",
+      });
+
+      const url = window.URL.createObjectURL(file);
+
+      window.open(url, "_blank");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to download receipt");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
       <div className="bg-white max-w-6xl mx-auto rounded-2xl shadow-xl p-4 sm:p-6 space-y-6">
@@ -188,7 +210,7 @@ function CreditTransactionList() {
                         >
                           View
                         </button>
-                        
+
                         <button
                           onClick={() => {
                             if (c.isInstant) {
@@ -209,14 +231,21 @@ function CreditTransactionList() {
                           Edit
                         </button>
 
-                        <a
+                        {/* <a
                           href={`${import.meta.env.VITE_API_URL}/transaction/credit/${c._id}/receipt`}
                           target="_blank"
                           rel="noreferrer"
                           className="px-3 py-1 text-sm border rounded-lg text-green-600 hover:bg-green-50"
                         >
                           Receipt
-                        </a>
+                        </a> */}
+
+                        <button
+                          onClick={() => handleReceipt(c._id)}
+                          className="px-3 py-1 text-sm border rounded-lg text-green-600 hover:bg-green-50"
+                        >
+                          Receipt
+                        </button>
 
                         <button
                           onClick={() => {
