@@ -5,6 +5,7 @@ import { requireAuth } from "@clerk/express";
 import DebitTransaction from "../models/DebitTransactionSchema.js";
 import CreditTransaction from "../models/CreditTransactionSchema.js";
 import Tender from "../models/TenderSchema.js";
+import Contact from "../models/ContactSchema.js";
 
 const LedgerApp = express.Router();
 
@@ -129,6 +130,148 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
     console.error("Vendor ledger error:", err);
     res.status(500).json({
       message: "Failed to fetch vendor ledger",
+    });
+  }
+});
+
+LedgerApp.get("/vendors", requireAuth(), async (req, res) => {
+  try {
+    const { userId } = req.auth();
+
+    /* ---------------- DEBIT TOTALS ---------------- */
+
+    const debitSummary = await DebitTransaction.aggregate([
+      {
+        $match: {
+          ownerId: userId,
+        },
+      },
+      {
+        $group: {
+          _id: "$vendorId",
+          totalPayable: {
+            $sum: "$grandTotal",
+          },
+        },
+      },
+    ]);
+
+    /* ---------------- CREDIT TOTALS ---------------- */
+
+    const creditSummary = await CreditTransaction.aggregate([
+      {
+        $match: {
+          ownerId: userId,
+        },
+      },
+      {
+        $group: {
+          _id: "$vendorId",
+          totalPaid: {
+            $sum: "$totalPaidAmount",
+          },
+        },
+      },
+    ]);
+
+    /* ---------------- MERGE VENDORS ---------------- */
+
+    const vendorData = {};
+
+    debitSummary.forEach((d) => {
+      const id = String(d._id);
+
+      vendorData[id] = {
+        vendorId: id,
+        totalPayable: Number(d.totalPayable || 0),
+        totalPaid: 0,
+      };
+    });
+
+    creditSummary.forEach((c) => {
+      const id = String(c._id);
+
+      if (!vendorData[id]) {
+        vendorData[id] = {
+          vendorId: id,
+          totalPayable: 0,
+          totalPaid: 0,
+        };
+      }
+
+      vendorData[id].totalPaid = Number(c.totalPaid || 0);
+    });
+
+    /* ---------------- LOAD CONTACTS ---------------- */
+
+    const vendorIds = Object.keys(vendorData);
+
+    const contacts = await Contact.find({
+      _id: { $in: vendorIds },
+      ownerId: userId,
+    }).select("name phone");
+
+    const contactMap = {};
+
+    contacts.forEach((c) => {
+      contactMap[String(c._id)] = c;
+    });
+
+    /* ---------------- BUILD RESPONSE ---------------- */
+
+    const vendors = Object.values(vendorData).map((v) => {
+      let outstandingBalance = v.totalPayable - v.totalPaid;
+      let availableCredit = 0;
+
+      if (outstandingBalance < 0) {
+        availableCredit = Math.abs(outstandingBalance);
+        outstandingBalance = 0;
+      }
+
+      return {
+        vendorId: v.vendorId,
+        vendorName: contactMap[v.vendorId]?.name || "Unknown Vendor",
+        phone: contactMap[v.vendorId]?.phone || "",
+        totalPayable: v.totalPayable,
+        totalPaid: v.totalPaid,
+        outstandingBalance,
+        availableCredit,
+      };
+    });
+
+    /* ---------------- GRAND TOTALS ---------------- */
+
+    const summary = vendors.reduce(
+      (acc, vendor) => {
+        acc.totalPayable += vendor.totalPayable;
+        acc.totalPaid += vendor.totalPaid;
+        acc.outstandingBalance += vendor.outstandingBalance;
+        acc.availableCredit += vendor.availableCredit;
+
+        return acc;
+      },
+      {
+        totalVendors: vendors.length,
+        totalPayable: 0,
+        totalPaid: 0,
+        outstandingBalance: 0,
+        availableCredit: 0,
+      },
+    );
+
+    /* ---------------- RESPONSE ---------------- */
+
+    res.json({
+      summary,
+      vendors: vendors.sort(
+        (a, b) => b.outstandingBalance - a.outstandingBalance,
+      ),
+    });
+  } catch (err) {
+    console.error("Vendor summary error:", err);
+
+    res.status(500).json({
+      message: "Failed to fetch vendor summary",
     });
   }
 });

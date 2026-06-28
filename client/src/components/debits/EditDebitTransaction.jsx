@@ -411,6 +411,7 @@ function EditDebitTransaction() {
                       label="Price"
                       name={`items.${index}.price`}
                       type="number"
+                      step="0.01"
                       register={register}
                       required
                     />
@@ -418,6 +419,7 @@ function EditDebitTransaction() {
                       label="Quantity"
                       name={`items.${index}.quantity`}
                       type="number"
+                      step="0.01"
                       register={register}
                       required
                     />

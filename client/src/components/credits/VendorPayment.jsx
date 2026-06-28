@@ -109,9 +109,9 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
       return toast.error("Enter valid amount");
     }
 
-    if (numericAmount > effectiveOutstanding) {
-      return toast.error("Amount exceeds outstanding");
-    }
+    // if (numericAmount > effectiveOutstanding) {
+    //   return toast.error("Amount exceeds outstanding");
+    // }
 
     const payload = {
       vendorId,
@@ -311,11 +311,21 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
                     )}
 
                     {/* 🔴 Warning */}
-                    {amount && Number(amount) > effectiveOutstanding && (
+                    {/* {amount && Number(amount) > effectiveOutstanding && (
                       <p className="text-sm text-red-500 mt-1">
                         Amount exceeds outstanding
                       </p>
-                    )}
+                    )} */}
+
+                    {/* Show Advance Credit message */}
+                    {!editMode &&
+                      amount &&
+                      Number(amount) > effectiveOutstanding && (
+                        <p className="text-sm text-blue-600 mt-2">
+                          ₹{(Number(amount) - effectiveOutstanding).toFixed(2)}{" "}
+                          will be recorded as Advance Credit.
+                        </p>
+                      )}
                   </div>
 
                   {/* Date + Mode */}
@@ -384,7 +394,8 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
               <div className="flex justify-end pt-4 border-t">
                 <button
                   onClick={handleSubmit}
-                  disabled={!amount || Number(amount) > effectiveOutstanding}
+                  // disabled={!amount || Number(amount) > effectiveOutstanding}
+                  disabled={!amount || Number(amount) <= 0}
                   className="px-8 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 disabled:opacity-40"
                 >
                   Confirm Payment

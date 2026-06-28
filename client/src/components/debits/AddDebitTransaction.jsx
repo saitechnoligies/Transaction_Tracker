@@ -337,6 +337,7 @@ function AddDebitTransaction() {
 
                     <Input
                       label="Price"
+                      step="0.01"
                       name={`items.${index}.price`}
                       type="number"
                       register={register}
@@ -345,6 +346,7 @@ function AddDebitTransaction() {
 
                     <Input
                       label="Quantity"
+                      step="0.01"
                       name={`items.${index}.quantity`}
                       type="number"
                       register={register}

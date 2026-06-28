@@ -59,7 +59,6 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
     const vendor = await Contact.findOne({
       _id: vendorId,
       ownerId: userId,
-      contactType: "Vendor",
       isActive: true,
     }).session(session);
 
@@ -576,7 +575,6 @@ TransactionApp.put("/debit/:id", requireAuth(), async (req, res) => {
     const vendor = await Contact.findOne({
       _id: vendorId,
       ownerId: userId,
-      contactType: "Vendor",
       isActive: true,
     }).session(session);
 

@@ -95,7 +95,7 @@ CreditApp.get("/credit", requireAuth(), async (req, res) => {
     const credits = await CreditTransaction.find({ ownerId: userId })
       .populate("vendorId", "name")
       .select(
-        "paymentDate paymentMode totalPaidAmount allocatedAmount unallocatedAmount vendorId referenceNo isInstant",
+        "paymentDate paymentMode totalPaidAmount allocatedAmount unallocatedAmount vendorId referenceNo isInstant status",
       )
       .sort({ paymentDate: -1 });
 

@@ -4,6 +4,7 @@ function Input({
   label,
   name,
   type = "text",
+  step,
   placeholder,
   required = false,
   register,
@@ -24,6 +25,7 @@ function Input({
 
       <input
         type={type}
+        step={step}
         placeholder={placeholder}
         disabled={disabled}
         readOnly={readOnly}
