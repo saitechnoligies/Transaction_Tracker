@@ -425,7 +425,7 @@ export const calculateItemSummary = (ledger, projectBudget) => {
 };
 
 // PDF Report Builder
-export const exportProjectPDF = (ledger, project, filters, options) => {
+export const exportProjectPDF = (ledger, project, filters) => {
   if (!ledger) return;
 
   const doc = new jsPDF({
@@ -642,7 +642,7 @@ export const exportProjectPDF = (ledger, project, filters, options) => {
 };
 
 // 9. Excel Export
-export const exportProjectExcel = (ledger, project, filters, options) => {
+export const exportProjectExcel = (ledger, project, filters) => {
   if (!ledger) return;
 
   const summary = calculateProjectSummary(ledger, project.budget);

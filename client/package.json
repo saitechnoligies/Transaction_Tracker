@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:local": "node ../dev/start-client.mjs"
   },
   "dependencies": {
     "@clerk/clerk-react": "^5.59.3",

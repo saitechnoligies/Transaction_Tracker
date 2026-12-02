@@ -1,0 +1,3 @@
+
+# Local database backups (contain business data, never commit)
+db-backups/

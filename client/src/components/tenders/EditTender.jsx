@@ -12,6 +12,7 @@ function EditTender() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [stored, setStored] = useState(null);
   const {
     register,
     handleSubmit,
@@ -31,6 +32,7 @@ function EditTender() {
           values[f] = TENDER_DATE_FIELDS.includes(f) ? toInputDate(v) : (v ?? "");
         }
         reset(values);
+        setStored({ tenderValue: res.data.tenderValue, tenderPercentage: res.data.tenderPercentage, workValue: res.data.workValue });
       })
       .catch(() => toast.error("Failed to load tender"))
       .finally(() => setLoading(false));
@@ -38,7 +40,7 @@ function EditTender() {
 
   const onSubmit = async (data) => {
     try {
-      await axiosInstance.put(`/tender/${id}`, tenderPayload(data));
+      await axiosInstance.put(`/tender/${id}`, tenderPayload(data, { clearBlanks: true }));
       toast.success("Tender updated");
       navigate(`/tenders/${id}`);
     } catch (err) {
@@ -60,6 +62,7 @@ function EditTender() {
         onSubmit={handleSubmit(onSubmit)}
         submitLabel="Update tender"
         cancelTo={`/tenders/${id}`}
+        stored={stored}
       />
     </div>
   );

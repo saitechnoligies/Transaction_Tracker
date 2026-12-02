@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test --experimental-test-module-mocks --test-reporter=spec tests/"
+    "test": "node --test --experimental-test-module-mocks --test-reporter=spec tests/",
+    "dev:local": "node ../dev/start-api.mjs"
   },
   "keywords": [],
   "author": "",

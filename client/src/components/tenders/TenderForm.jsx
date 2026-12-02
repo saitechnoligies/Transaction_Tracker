@@ -15,6 +15,7 @@ export default function TenderForm({
   onSubmit,
   submitLabel,
   cancelTo,
+  stored, // edit only: the saved tender value, percentage and work value
 }) {
   const tenderValue = useWatch({ control, name: "tenderValue" });
   const tenderPercentage = useWatch({ control, name: "tenderPercentage" });
@@ -22,9 +23,15 @@ export default function TenderForm({
 
   // Same formula the server uses (server recalculates and rounds on save).
   const hasValues = tenderValue !== "" && tenderValue != null && tenderPercentage !== "" && tenderPercentage != null;
-  const workValue = hasValues
-    ? round2((Number(tenderValue) * (100 - Number(tenderPercentage))) / 100)
-    : null;
+  // Unchanged value and percentage → show the saved work value as stored
+  // (the server keeps it unless one of them changes).
+  const unchanged =
+    stored && Number(tenderValue) === Number(stored.tenderValue) && Number(tenderPercentage) === Number(stored.tenderPercentage);
+  const workValue = !hasValues
+    ? null
+    : unchanged
+      ? stored.workValue
+      : round2((Number(tenderValue) * (100 - Number(tenderPercentage))) / 100);
 
   // Liability period ends 2 years after the cheque-measure date.
   useEffect(() => {

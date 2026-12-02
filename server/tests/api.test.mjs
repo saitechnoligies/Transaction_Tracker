@@ -703,3 +703,48 @@ test("migration replaces the old sparse email index and cleans blank emails", as
   const r = await api("POST", "/contact/newcontact", { name: "New", contactType: "Vendor", address: "x", phone: "7000000002" }, "user_m");
   assert.equal(r.status, 201);
 });
+
+/* ================================================================== */
+/* Contact delete guard, tender edit rules                             */
+/* ================================================================== */
+
+test("a contact with debits or payments can't be deleted; one without can", async () => {
+  const used = await makeVendor();
+  const tender = await makeTender();
+  await createDebit({ tender, vendor: used, items: [line(100)] });
+  const blocked = await api("DELETE", `/contact/${used._id}`);
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.data.message, /1 debit/);
+  assert.equal((await api("GET", `/contact/${used._id}`)).status, 200, "still there");
+
+  const paidOnly = await makeVendor();
+  await pay(paidOnly, 50);
+  assert.equal((await api("DELETE", `/contact/${paidOnly._id}`)).status, 409);
+
+  const unused = await makeVendor();
+  assert.equal((await api("DELETE", `/contact/${unused._id}`)).status, 200);
+  assert.equal((await api("GET", `/contact/${unused._id}`)).status, 404);
+});
+
+test("editing a tender without changing value or percentage keeps its stored work value", async () => {
+  const tender = await makeTender(7847705, "user_1", 2.79); // exact 7,628,754.03
+  await Tender.updateOne({ _id: tender._id }, { $set: { workValue: 7628754 } }); // whole rupees, as entered
+  const same = await api("PUT", `/tender/${tender._id}`, { tenderValue: 7847705, tenderPercentage: 2.79, department: "PWD (renamed)" });
+  assert.equal(same.status, 200, JSON.stringify(same.data));
+  assert.equal(same.data.workValue, 7628754, "kept as stored");
+  assert.equal(same.data.department, "PWD (renamed)");
+
+  const changed = await api("PUT", `/tender/${tender._id}`, { tenderValue: 7847705, tenderPercentage: 2.8 });
+  assert.equal(changed.data.workValue, 7627969.26, "recalculated when the percentage changes");
+});
+
+test("an emptied optional tender field is cleared on edit", async () => {
+  const tender = await makeTender();
+  await api("PUT", `/tender/${tender._id}`, { emd1: 12500.5, mbookNumber: "MB-9" });
+  const r = await api("PUT", `/tender/${tender._id}`, { emd1: null, mbookNumber: null });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.emd1, undefined);
+  assert.equal(r.data.mbookNumber, undefined);
+  const raw = await Tender.findById(tender._id).lean();
+  assert.ok(!("emd1" in raw) && !("mbookNumber" in raw), "fields removed from the record");
+});

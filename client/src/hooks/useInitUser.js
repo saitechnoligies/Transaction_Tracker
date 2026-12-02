@@ -35,5 +35,6 @@ export const useInitUser = (axiosReady) => {
     };
 
     init();
-  }, [isLoaded, isSignedIn]);
+    // setUser/setLoading are useState setters (stable); `user` only short-circuits.
+  }, [axiosReady, isLoaded, isSignedIn, user, setUser, setLoading]);
 };

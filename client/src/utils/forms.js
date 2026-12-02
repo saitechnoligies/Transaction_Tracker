@@ -33,13 +33,21 @@ export const TENDER_FIELDS = [
 
 export const TENDER_DATE_FIELDS = ["tenderDate", "chequeMeasureDate", "liabilityPeriodEnd"];
 
-/** Drops blank optional values so the server doesn't store "" by mistake. */
-export function tenderPayload(data) {
+/** Tender fields a user may leave empty (and clear on edit). */
+export const TENDER_OPTIONAL_FIELDS = ["emd1", "emd1_5", "fsd", "mbookNumber", "chequeMeasureDate", "liabilityPeriodEnd"];
+
+/**
+ * Builds the API body. Blank values are dropped so the server never stores "".
+ * With clearBlanks (edit form), an emptied optional field is sent as null so
+ * the server removes the old value.
+ */
+export function tenderPayload(data, { clearBlanks = false } = {}) {
   const out = {};
   for (const key of TENDER_FIELDS) {
     const v = data[key];
-    if (v === "" || v === undefined || v === null) continue;
-    out[key] = v;
+    const blank = v === "" || v === undefined || v === null;
+    if (!blank) out[key] = v;
+    else if (clearBlanks && TENDER_OPTIONAL_FIELDS.includes(key)) out[key] = null;
   }
   return out;
 }

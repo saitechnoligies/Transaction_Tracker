@@ -1,9 +1,20 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { UserButton } from "@clerk/clerk-react";
 import { Menu, Moon, Sun } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import useTheme from "../hooks/useTheme";
+import { Skeleton } from "../components/ui";
+
+function PageSkeleton() {
+  return (
+    <div className="page" aria-busy="true">
+      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-28 w-full rounded-xl" />
+      <Skeleton className="h-64 w-full rounded-xl" />
+    </div>
+  );
+}
 
 function readCollapsed() {
   try {
@@ -64,7 +75,10 @@ function RootLayout() {
 
         {/* Content */}
         <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-          <Outlet />
+          {/* Screens are lazy-loaded; show a light placeholder while one downloads */}
+          <Suspense fallback={<PageSkeleton />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

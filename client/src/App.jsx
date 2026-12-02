@@ -1,35 +1,39 @@
 import "./App.css";
+import { lazy } from "react";
 import { useInitUser } from "./hooks/useInitUser";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import RootLayout from "./pages/RootLayout";
 import SignInPage from "./pages/SignInPage";
 import SignUpPage from "./pages/SignUpPage";
 import useAxiosAuth from "./hooks/useAxiosAuth";
-import DashBoard from "./components/DashBoard";
-import AddContact from "./components/contacts/AddContact";
-import ContactList from "./components/contacts/ContactList";
-import ViewContact from "./components/contacts/ViewContact";
-import EditContact from "./components/contacts/EditContact";
-import TenderList from "./components/tenders/TenderList";
-import AddTender from "./components/tenders/AddTender";
-import ViewTender from "./components/tenders/ViewTender";
-import EditTender from "./components/tenders/EditTender";
-import ItemList from "./components/items/ItemList";
-import AddItem from "./components/items/AddItem";
-import ViewItem from "./components/items/ViewItem";
-import EditItem from "./components/items/EditItem";
-import DebitTransactionList from "./components/debits/DebitTransactionList";
-import AddDebitTransaction from "./components/debits/AddDebitTransaction";
-import ViewDebitTransaction from "./components/debits/ViewDebitTransaction";
-import ViewCreditTransaction from "./components/credits/ViewCreditTransaction";
-import CreditTransactionList from "./components/credits/CreditTransactionList";
-import VendorLedger from "./components/VendorLedger";
-import ProjectLedger from "./components/ProjectLedger";
 import { Toaster } from "react-hot-toast";
 import ProtectedRoute from "./components/ProtectedRoute";
-import EditDebitTransaction from "./components/debits/EditDebitTransaction";
-import VendorPayment from "./components/credits/VendorPayment";
-import EditCredit from "./components/credits/EditCredit";
+
+// Screens load on demand, so heavy report libraries (PDF, Excel, charts)
+// are only downloaded when a screen that uses them is opened.
+const DashBoard = lazy(() => import("./components/DashBoard"));
+const AddContact = lazy(() => import("./components/contacts/AddContact"));
+const ContactList = lazy(() => import("./components/contacts/ContactList"));
+const ViewContact = lazy(() => import("./components/contacts/ViewContact"));
+const EditContact = lazy(() => import("./components/contacts/EditContact"));
+const TenderList = lazy(() => import("./components/tenders/TenderList"));
+const AddTender = lazy(() => import("./components/tenders/AddTender"));
+const ViewTender = lazy(() => import("./components/tenders/ViewTender"));
+const EditTender = lazy(() => import("./components/tenders/EditTender"));
+const ItemList = lazy(() => import("./components/items/ItemList"));
+const AddItem = lazy(() => import("./components/items/AddItem"));
+const ViewItem = lazy(() => import("./components/items/ViewItem"));
+const EditItem = lazy(() => import("./components/items/EditItem"));
+const DebitTransactionList = lazy(() => import("./components/debits/DebitTransactionList"));
+const AddDebitTransaction = lazy(() => import("./components/debits/AddDebitTransaction"));
+const ViewDebitTransaction = lazy(() => import("./components/debits/ViewDebitTransaction"));
+const ViewCreditTransaction = lazy(() => import("./components/credits/ViewCreditTransaction"));
+const CreditTransactionList = lazy(() => import("./components/credits/CreditTransactionList"));
+const VendorLedger = lazy(() => import("./components/VendorLedger"));
+const ProjectLedger = lazy(() => import("./components/ProjectLedger"));
+const EditDebitTransaction = lazy(() => import("./components/debits/EditDebitTransaction"));
+const VendorPayment = lazy(() => import("./components/credits/VendorPayment"));
+const EditCredit = lazy(() => import("./components/credits/EditCredit"));
 
 function App() {
   const axiosReady = useAxiosAuth();

@@ -5,6 +5,9 @@ import { round2 } from "../utils/money.js";
 
 const TenderApp = express.Router();
 
+/** Tender fields a user may clear on edit. */
+const OPTIONAL_FIELDS = ["emd1", "emd1_5", "fsd", "mbookNumber", "chequeMeasureDate", "liabilityPeriodEnd"];
+
 /** Work value = tender value minus the tender percentage, rounded to paise. */
 function calcWorkValue(tenderValue, tenderPercentage) {
   return round2(
@@ -135,17 +138,31 @@ TenderApp.put("/:id", requireAuth(), async (req, res) => {
       return res.status(404).json({ message: "Tender not found" });
     }
 
-    // workValue is always derived on the server, never taken from the client.
+    // workValue is always derived on the server, never taken from the client,
+    // and only recalculated when the tender value or percentage really changes:
+    // editing anything else keeps the stored figure (many are whole rupees).
     delete safeBody.workValue;
     delete safeBody.balance;
-    if (
-      safeBody.tenderValue !== undefined ||
-      safeBody.tenderPercentage !== undefined
-    ) {
+    const changed = (key) =>
+      safeBody[key] !== undefined && Number(safeBody[key]) !== Number(current[key]);
+    if (changed("tenderValue") || changed("tenderPercentage")) {
       safeBody.workValue = calcWorkValue(
         safeBody.tenderValue ?? current.tenderValue,
         safeBody.tenderPercentage ?? current.tenderPercentage,
       );
+    }
+
+    // Optional fields sent as null are cleared (the edit form sends null for
+    // a field emptied by the user).
+    const update = { $set: {}, $unset: {} };
+    for (const [key, value] of Object.entries(safeBody)) {
+      if (value === null && OPTIONAL_FIELDS.includes(key)) update.$unset[key] = 1;
+      else if (value !== null) update.$set[key] = value;
+    }
+    if (!Object.keys(update.$unset).length) delete update.$unset;
+    if (!Object.keys(update.$set).length) delete update.$set;
+    if (!update.$set && !update.$unset) {
+      return res.json(await Tender.findById(current._id)); // nothing to change
     }
 
     if (safeBody.workValue !== undefined) {
@@ -158,7 +175,7 @@ TenderApp.put("/:id", requireAuth(), async (req, res) => {
 
     const tender = await Tender.findOneAndUpdate(
       { _id: req.params.id, ownerId: userId },
-      safeBody,
+      update,
       {   returnDocument: "after", runValidators: true },
     );
 
