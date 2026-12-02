@@ -3,24 +3,37 @@ import mongoose from "mongoose";
 import { requireAuth } from "@clerk/express";
 
 import DebitTransaction from "../models/DebitTransactionSchema.js";
-import Tender from "../models/TenderSchema.js";
-import Item from "../models/ItemSchema.js";
-import Contact from "../models/ContactSchema.js";
 import PaymentAllocation from "../models/PaymentAllocationSchema.js";
 import CreditTransaction from "../models/CreditTransactionSchema.js";
 
-import { autoAllocatePayments } from "../utils/autoAllocatePayments.js";
+import {
+  createAllocation,
+  reallocateVendorCredits,
+  reverseAllocations,
+  setDebitStatus,
+  syncCreditTotals,
+} from "../utils/allocation.js";
+import {
+  adjustTenderUtilization,
+  computeDebitItems,
+  findActiveTender,
+  findActiveVendor,
+} from "../utils/debit.js";
+import { round2, isPositive } from "../utils/money.js";
+import {
+  assertObjectId,
+  badRequest,
+  notFound,
+  runInTransaction,
+  sendError,
+} from "../utils/http.js";
 
 const TransactionApp = express.Router();
 
 //
 // 🔹 CREATE DEBIT TRANSACTION
 //
-
 TransactionApp.post("/debit", requireAuth(), async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const { userId } = req.auth();
 
@@ -32,249 +45,106 @@ TransactionApp.post("/debit", requireAuth(), async (req, res) => {
       transactionDate,
       referenceNumber,
 
-      // 🔥 NEW FIELDS
+      // Instant payment (optional)
       paymentType,
       paidAmount,
       paymentDate,
       paymentMode,
     } = req.body;
 
-    if (!items || items.length === 0) {
-      throw new Error("At least one item is required");
+    const isInstant = paymentType === "INSTANT";
+    const instantAmount = round2(paidAmount);
+
+    if (!transactionDate) throw badRequest("Transaction date is required");
+
+    if (isInstant) {
+      if (!isPositive(instantAmount)) throw badRequest("Invalid payment amount");
+      if (!paymentDate) throw badRequest("Payment date is required");
+      if (!paymentMode) throw badRequest("Payment mode is required");
     }
 
-    /* ---------------- VALIDATIONS ---------------- */
+    const debit = await runInTransaction(async (session) => {
+      await findActiveTender(tenderId, userId, session);
+      await findActiveVendor(vendorId, userId, session);
 
-    const tender = await Tender.findOne({
-      _id: tenderId,
-      ownerId: userId,
-      status: "ACTIVE",
-      isArchived: false,
-    }).session(session);
+      const totals = await computeDebitItems(items, userId, session);
 
-    if (!tender) {
-      throw new Error("Tender not found or inactive");
-    }
+      /* ---------------- TENDER BUDGET ---------------- */
+      await adjustTenderUtilization(tenderId, userId, totals.grandTotal, session);
 
-    const vendor = await Contact.findOne({
-      _id: vendorId,
-      ownerId: userId,
-      isActive: true,
-    }).session(session);
-
-    if (!vendor) {
-      throw new Error("Vendor not found");
-    }
-
-    /* 🔥 INSTANT VALIDATION */
-    if (paymentType === "INSTANT") {
-      if (!paidAmount || paidAmount <= 0) {
-        throw new Error("Invalid payment amount");
-      }
-      if (!paymentDate) {
-        throw new Error("Payment date is required");
-      }
-      if (!paymentMode) {
-        throw new Error("Payment mode is required");
-      }
-    }
-
-    /* ---------------- ITEM PROCESSING ---------------- */
-
-    let totalTaxableAmount = 0;
-    let totalCgst = 0;
-    let totalSgst = 0;
-    let grandTotal = 0;
-
-    const processedItems = [];
-
-    for (const i of items) {
-      let itemData;
-
-      if (i.itemId) {
-        const masterItem = await Item.findOne({
-          _id: i.itemId,
-          ownerId: userId,
-          isActive: true,
-        }).session(session);
-
-        if (!masterItem) {
-          throw new Error(`Item not found: ${i.itemId}`);
-        }
-
-        itemData = {
-          itemId: masterItem._id,
-          isCustomItem: false,
-          itemName: masterItem.itemName,
-          unit: masterItem.unit,
-        };
-      } else {
-        if (!i.itemName || !i.unit) {
-          throw new Error("Custom item must include itemName and unit");
-        }
-
-        itemData = {
-          itemId: null,
-          isCustomItem: true,
-          itemName: i.itemName,
-          unit: i.unit,
-        };
-      }
-
-      const price = Number(i.price);
-      const quantity = Number(i.quantity);
-      const taxPercentage = Number(i.taxPercentage);
-
-      const taxableAmount = price * quantity;
-      const taxAmount = (taxableAmount * taxPercentage) / 100;
-
-      const cgst = taxAmount / 2;
-      const sgst = taxAmount / 2;
-      const itemGrandTotal = taxableAmount + taxAmount;
-
-      totalTaxableAmount += taxableAmount;
-      totalCgst += cgst;
-      totalSgst += sgst;
-      grandTotal += itemGrandTotal;
-
-      processedItems.push({
-        ...itemData,
-        price,
-        quantity,
-        taxPercentage,
-        taxableAmount,
-        cgst,
-        sgst,
-        grandTotal: itemGrandTotal,
-      });
-    }
-
-    /* ---------------- TENDER LIMIT CHECK ---------------- */
-
-    if (tender.amountUtilized + grandTotal > tender.workValue) {
-      throw new Error("Insufficient tender balance");
-    }
-
-    /* ---------------- CREATE DEBIT ---------------- */
-
-    const [debit] = await DebitTransaction.create(
-      [
-        {
-          ownerId: userId,
-          tenderId,
-          vendorId,
-          items: processedItems,
-          totalTaxableAmount,
-          totalCgst,
-          totalSgst,
-          grandTotal,
-          transactionDate,
-          referenceNumber,
-          notes,
-          paidAmount: 0,
-          paymentStatus: "UNPAID",
-
-          isInstant: paymentType === "INSTANT",
-        },
-      ],
-      { session },
-    );
-
-    /* ---------------- UPDATE TENDER ---------------- */
-
-    tender.amountUtilized += grandTotal;
-    await tender.save({ session });
-
-    /* =====================================================
-       🔥 INSTANT PAYMENT LOGIC (CORRECT + SAFE)
-    ====================================================== */
-
-    if (paymentType === "INSTANT") {
-      const [credit] = await CreditTransaction.create(
+      /* ---------------- CREATE DEBIT ---------------- */
+      const [created] = await DebitTransaction.create(
         [
           {
             ownerId: userId,
-            vendorId,
             tenderId,
-            paymentDate: new Date(paymentDate),
-            paymentMode,
-            totalPaidAmount: paidAmount,
-            allocatedAmount: 0,
-            unallocatedAmount: paidAmount,
-
-            isInstant: true,
-            sourceDebitId: debit._id,
+            vendorId,
+            items: totals.processedItems,
+            totalTaxableAmount: totals.totalTaxableAmount,
+            totalCgst: totals.totalCgst,
+            totalSgst: totals.totalSgst,
+            grandTotal: totals.grandTotal,
+            transactionDate,
+            referenceNumber,
+            notes,
+            paidAmount: 0,
+            paymentStatus: "UNPAID",
+            isInstant,
           },
         ],
         { session },
       );
 
-      // 🔥 FORCE allocation to THIS debit first
-      const allocationAmount = Math.min(paidAmount, debit.grandTotal);
+      /* ---------------- INSTANT PAYMENT ---------------- */
+      if (isInstant) {
+        const [credit] = await CreditTransaction.create(
+          [
+            {
+              ownerId: userId,
+              vendorId,
+              tenderId,
+              paymentDate: new Date(paymentDate),
+              paymentMode,
+              totalPaidAmount: instantAmount,
+              allocatedAmount: 0,
+              unallocatedAmount: instantAmount,
+              isInstant: true,
+              sourceDebitId: created._id,
+            },
+          ],
+          { session },
+        );
 
-      debit.paidAmount += allocationAmount;
+        // The instant payment pays THIS debit first.
+        const amount = round2(Math.min(instantAmount, created.grandTotal));
 
-      if (debit.paidAmount >= debit.grandTotal) {
-        debit.paymentStatus = "PAID";
-      } else if (debit.paidAmount > 0) {
-        debit.paymentStatus = "PARTIALLY_PAID";
+        if (isPositive(amount)) {
+          created.paidAmount = amount;
+          setDebitStatus(created);
+          await created.save({ session });
+
+          await createAllocation({ credit, debit: created, amount, session });
+
+          credit.allocatedAmount = amount;
+          syncCreditTotals(credit);
+          await credit.save({ session });
+        }
       }
 
-      await debit.save({ session });
+      /* ---------------- FIFO MATCHING ----------------
+         Spends any leftover instant money and any older unallocated
+         payments of this vendor on open debits (oldest first). */
+      await reallocateVendorCredits(userId, vendorId, session);
 
-      await PaymentAllocation.create(
-        [
-          {
-            creditTransactionId: credit._id,
-            debitTransactionId: debit._id,
-            paidAmount: allocationAmount,
-          },
-        ],
-        { session },
-      );
-
-      credit.allocatedAmount += allocationAmount;
-      credit.unallocatedAmount -= allocationAmount;
-      await credit.save({ session });
-
-      // 🔥 allocate remaining normally
-      if (credit.unallocatedAmount > 0) {
-        await autoAllocatePayments(credit, session);
-      }
-    }
-
-    /* ---------------- GLOBAL AUTO ALLOCATION ---------------- */
-
-    const credits = await CreditTransaction.find({
-      vendorId,
-      ownerId: userId,
-      unallocatedAmount: { $gt: 0 },
-    })
-      .sort({ paymentDate: 1 })
-      .session(session);
-
-    for (const credit of credits) {
-      await autoAllocatePayments(credit, session);
-    }
-
-    /* ---------------- COMMIT ---------------- */
-
-    await session.commitTransaction();
+      return DebitTransaction.findById(created._id).session(session);
+    });
 
     res.status(201).json({
       message: "Debit transaction created successfully",
       debit,
     });
   } catch (err) {
-    await session.abortTransaction();
-
-    console.error("Debit transaction error:", err);
-
-    res.status(500).json({
-      message: err.message || "Failed to record debit transaction",
-    });
-  } finally {
-    session.endSession();
+    sendError(res, err, "Failed to record debit transaction");
   }
 });
 
@@ -327,8 +197,7 @@ TransactionApp.get("/debit/open", requireAuth(), async (req, res) => {
       .sort({ transactionDate: -1 });
 
     const openDebits = transactions.filter((tx) => {
-      const paid = tx.paidAmount || 0;
-      return tx.grandTotal - paid > 0;
+      return isPositive(tx.grandTotal - (tx.paidAmount || 0));
     });
 
     res.json(openDebits);
@@ -427,436 +296,196 @@ TransactionApp.get("/debit/:id/credits", requireAuth(), async (req, res) => {
     });
   }
 });
-// TransactionApp.put("/debit/:id", requireAuth(), async (req, res) => {
-//   const session = await mongoose.startSession();
-//   session.startTransaction();
-
-//   try {
-//     const { userId } = req.auth();
-//     const { id } = req.params;
-//     const { grandTotal } = req.body;
-
-//     const debit = await DebitTransaction.findOne({
-//       _id: id,
-//       ownerId: userId,
-//     }).session(session);
-
-//     if (!debit) {
-//       await session.abortTransaction();
-//       return res.status(404).json({ message: "Debit not found" });
-//     }
-
-//     const oldTotal = debit.grandTotal;
-
-//     // CASE: invoice reduced below paid
-//     if (grandTotal < debit.paidAmount) {
-//       const excess = debit.paidAmount - grandTotal;
-
-//       const allocations = await PaymentAllocation.find({
-//         debitTransactionId: debit._id,
-//       })
-//         .sort({ createdAt: -1 })
-//         .session(session);
-
-//       let remaining = excess;
-
-//       for (const alloc of allocations) {
-//         if (remaining <= 0) break;
-
-//         const reduce = Math.min(alloc.paidAmount, remaining);
-
-//         const credit = await CreditTransaction.findById(
-//           alloc.creditTransactionId,
-//         ).session(session);
-
-//         credit.allocatedAmount -= reduce;
-//         credit.unallocatedAmount += reduce;
-
-//         await credit.save({ session });
-
-//         alloc.paidAmount -= reduce;
-
-//         if (alloc.paidAmount === 0) {
-//           await alloc.deleteOne({ session });
-//         } else {
-//           await alloc.save({ session });
-//         }
-
-//         remaining -= reduce;
-//         debit.paidAmount -= reduce;
-
-//         await autoAllocatePayments(credit, session);
-//       }
-//     }
-
-//     debit.grandTotal = grandTotal;
-
-//     await debit.save({ session });
-
-//     await session.commitTransaction();
-
-//     res.json({
-//       message: "Debit updated successfully",
-//       debit,
-//     });
-//   } catch (err) {
-//     await session.abortTransaction();
-
-//     console.error("Edit debit error:", err);
-
-//     res.status(500).json({
-//       message: "Failed to update debit",
-//     });
-//   } finally {
-//     session.endSession();
-//   }
-// });
 
 //
-// 🔹 DELETE DEBIT
+// 🔹 EDIT DEBIT TRANSACTION
 //
-
+// Strategy: release every payment currently applied to this debit, apply the
+// edit (amounts, tender, vendor), then re-run FIFO matching for the affected
+// vendor(s). This keeps debit.paidAmount, credit balances and allocations in
+// sync no matter what changed.
+//
 TransactionApp.put("/debit/:id", requireAuth(), async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const { userId } = req.auth();
     const { id } = req.params;
 
-    const {
-      tenderId,
-      vendorId,
-      items,
-      notes,
-      transactionDate,
-      referenceNumber,
-    } = req.body;
+    const { tenderId, vendorId, items, notes, transactionDate, referenceNumber } =
+      req.body;
 
-    if (!items || items.length === 0) {
-      throw new Error("At least one item is required");
-    }
+    assertObjectId(id, "transaction ID");
+    if (!transactionDate) throw badRequest("Transaction date is required");
 
-    /* ---------------- FETCH EXISTING ---------------- */
+    const debit = await runInTransaction(async (session) => {
+      const existing = await DebitTransaction.findOne({
+        _id: id,
+        ownerId: userId,
+      }).session(session);
 
-    const debit = await DebitTransaction.findOne({
-      _id: id,
-      ownerId: userId,
-    }).session(session);
+      if (!existing) throw notFound("Debit not found");
+      if (existing.isInstant) {
+        throw badRequest("Instant transactions cannot be edited");
+      }
 
-    if (!debit) {
-      await session.abortTransaction();
-      return res.status(404).json({ message: "Debit not found" });
-    }
+      const oldTenderId = String(existing.tenderId);
+      const oldVendorId = String(existing.vendorId);
+      const oldTotal = existing.grandTotal;
 
-    if (debit.isInstant) {
-      await session.abortTransaction();
+      const tenderChanged = oldTenderId !== String(tenderId);
+      const vendorChanged = oldVendorId !== String(vendorId);
 
-      return res.status(400).json({
-        message: "Instant transactions cannot be edited",
-      });
-    }
-
-    const oldTotal = debit.grandTotal;
-
-    /* ---------------- VALIDATIONS ---------------- */
-
-    const tender = await Tender.findOne({
-      _id: tenderId,
-      ownerId: userId,
-      status: "ACTIVE",
-      isArchived: false,
-    }).session(session);
-
-    if (!tender) {
-      throw new Error("Tender not found");
-    }
-
-    const vendor = await Contact.findOne({
-      _id: vendorId,
-      ownerId: userId,
-      isActive: true,
-    }).session(session);
-
-    if (!vendor) {
-      throw new Error("Vendor not found");
-    }
-
-    /* ---------------- PROCESS ITEMS ---------------- */
-
-    let totalTaxableAmount = 0;
-    let totalCgst = 0;
-    let totalSgst = 0;
-    let grandTotal = 0;
-
-    const processedItems = [];
-
-    for (const i of items) {
-      let itemData;
-
-      if (i.itemId) {
-        const masterItem = await Item.findOne({
-          _id: i.itemId,
-          ownerId: userId,
-          isActive: true,
-        }).session(session);
-
-        if (!masterItem) {
-          throw new Error(`Item not found: ${i.itemId}`);
-        }
-
-        itemData = {
-          itemId: masterItem._id,
-          isCustomItem: false,
-          itemName: masterItem.itemName,
-          unit: masterItem.unit,
-        };
+      // Same tender may stay even if it was since completed; a new tender must be active.
+      if (tenderChanged) {
+        await findActiveTender(tenderId, userId, session);
       } else {
-        if (!i.itemName || !i.unit) {
-          throw new Error("Custom item must include itemName and unit");
-        }
-
-        itemData = {
-          itemId: null,
-          isCustomItem: true,
-          itemName: i.itemName,
-          unit: i.unit,
-        };
+        assertObjectId(tenderId, "tender ID");
       }
+      await findActiveVendor(vendorId, userId, session);
 
-      const price = Number(i.price);
-      const quantity = Number(i.quantity);
-      const taxPercentage = Number(i.taxPercentage);
+      const totals = await computeDebitItems(items, userId, session);
 
-      const taxableAmount = price * quantity;
-      const taxAmount = (taxableAmount * taxPercentage) / 100;
-
-      const cgst = taxAmount / 2;
-      const sgst = taxAmount / 2;
-
-      const itemGrandTotal = taxableAmount + taxAmount;
-
-      totalTaxableAmount += taxableAmount;
-      totalCgst += cgst;
-      totalSgst += sgst;
-      grandTotal += itemGrandTotal;
-
-      processedItems.push({
-        ...itemData,
-        price,
-        quantity,
-        taxPercentage,
-        taxableAmount,
-        cgst,
-        sgst,
-        grandTotal: itemGrandTotal,
-      });
-    }
-
-    /* ---------------- HANDLE PAYMENT OVERFLOW ---------------- */
-
-    if (grandTotal < debit.paidAmount) {
-      const excess = debit.paidAmount - grandTotal;
-
+      /* ---------------- 1. RELEASE CURRENT PAYMENTS ---------------- */
       const allocations = await PaymentAllocation.find({
-        debitTransactionId: debit._id,
-      })
-        .sort({ createdAt: -1 })
-        .session(session);
+        debitTransactionId: existing._id,
+      }).session(session);
 
-      let remaining = excess;
+      // Credits get their money back; the debit is reset to 0 below.
+      await reverseAllocations(allocations, session, { adjustDebits: false });
+      existing.paidAmount = 0;
 
-      for (const alloc of allocations) {
-        if (remaining <= 0) break;
-
-        const reduce = Math.min(alloc.paidAmount, remaining);
-
-        const credit = await CreditTransaction.findById(
-          alloc.creditTransactionId,
-        ).session(session);
-
-        credit.allocatedAmount -= reduce;
-        credit.unallocatedAmount += reduce;
-
-        await credit.save({ session });
-
-        alloc.paidAmount -= reduce;
-
-        if (alloc.paidAmount === 0) {
-          await alloc.deleteOne({ session });
-        } else {
-          await alloc.save({ session });
-        }
-
-        remaining -= reduce;
-        debit.paidAmount -= reduce;
-
-        await autoAllocatePayments(credit, session);
+      /* ---------------- 2. TENDER BUDGETS ---------------- */
+      if (tenderChanged) {
+        await adjustTenderUtilization(oldTenderId, userId, -oldTotal, session);
+        await adjustTenderUtilization(tenderId, userId, totals.grandTotal, session);
+      } else {
+        await adjustTenderUtilization(
+          tenderId,
+          userId,
+          totals.grandTotal - oldTotal,
+          session,
+        );
       }
-    }
 
-    /* ---------------- UPDATE TENDER ---------------- */
+      /* ---------------- 3. SAVE DEBIT ---------------- */
+      existing.tenderId = tenderId;
+      existing.vendorId = vendorId;
+      existing.items = totals.processedItems;
+      existing.totalTaxableAmount = totals.totalTaxableAmount;
+      existing.totalCgst = totals.totalCgst;
+      existing.totalSgst = totals.totalSgst;
+      existing.grandTotal = totals.grandTotal;
+      existing.transactionDate = transactionDate;
+      existing.referenceNumber = referenceNumber;
+      existing.notes = notes;
 
-    const difference = grandTotal - oldTotal;
+      setDebitStatus(existing);
+      await existing.save({ session });
 
-    if (tender.amountUtilized + difference > tender.workValue) {
-      throw new Error("Insufficient tender balance");
-    }
+      /* ---------------- 4. RE-MATCH PAYMENTS ---------------- */
+      await reallocateVendorCredits(userId, vendorId, session);
+      if (vendorChanged) {
+        await reallocateVendorCredits(userId, oldVendorId, session);
+      }
 
-    tender.amountUtilized += difference;
-    await tender.save({ session });
-
-    /* ---------------- UPDATE DEBIT ---------------- */
-
-    debit.tenderId = tenderId;
-    debit.vendorId = vendorId;
-    debit.items = processedItems;
-
-    debit.totalTaxableAmount = totalTaxableAmount;
-    debit.totalCgst = totalCgst;
-    debit.totalSgst = totalSgst;
-    debit.grandTotal = grandTotal;
-
-    debit.transactionDate = transactionDate;
-    debit.referenceNumber = referenceNumber;
-    debit.notes = notes;
-
-    await debit.save({ session });
-
-    /* ---------------- COMMIT ---------------- */
-
-    await session.commitTransaction();
+      return DebitTransaction.findById(existing._id).session(session);
+    });
 
     res.json({
       message: "Debit updated successfully",
       debit,
     });
   } catch (err) {
-    await session.abortTransaction();
-
-    console.error("Edit debit error:", err);
-
-    res.status(500).json({
-      message: err.message || "Failed to update debit",
-    });
-  } finally {
-    session.endSession();
+    sendError(res, err, "Failed to update debit");
   }
 });
 
+//
+// 🔹 DELETE DEBIT TRANSACTION
+//
+// - Instant payments created from this debit are deleted, and every allocation
+//   they made (including leftover money spent on OTHER debits) is reversed.
+// - Normal payments get their money back.
+// - The debit is deleted BEFORE re-matching, so freed money can never be
+//   matched back onto the debit being removed.
+//
 TransactionApp.delete("/debit/:id", requireAuth(), async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const { userId } = req.auth();
     const { id } = req.params;
 
-    const transaction = await DebitTransaction.findOne({
-      _id: id,
-      ownerId: userId,
-    }).session(session);
+    assertObjectId(id, "transaction ID");
 
-    if (!transaction) {
-      await session.abortTransaction();
-      return res.status(404).json({ message: "Transaction not found" });
-    }
+    await runInTransaction(async (session) => {
+      const transaction = await DebitTransaction.findOne({
+        _id: id,
+        ownerId: userId,
+      }).session(session);
 
-    /* ---------------- GET ALLOCATIONS ---------------- */
+      if (!transaction) throw notFound("Transaction not found");
 
-    const allocations = await PaymentAllocation.find({
-      debitTransactionId: transaction._id,
-    }).session(session);
+      /* ---------------- 1. INSTANT CREDITS FROM THIS DEBIT ---------------- */
+      const instantCredits = await CreditTransaction.find({
+        ownerId: userId,
+        isInstant: true,
+        sourceDebitId: transaction._id,
+      }).session(session);
 
-    /* ---------------- PREVENT DOUBLE PROCESSING ---------------- */
+      const instantIds = new Set(instantCredits.map((c) => String(c._id)));
 
-    const processedCredits = new Set();
+      if (instantIds.size) {
+        const instantAllocations = await PaymentAllocation.find({
+          creditTransactionId: { $in: [...instantIds] },
+        }).session(session);
 
-    /* ---------------- PROCESS EACH CREDIT ---------------- */
-
-    for (const alloc of allocations) {
-      const creditId = String(alloc.creditTransactionId);
-
-      // ✅ skip already processed credits
-      if (processedCredits.has(creditId)) continue;
-      processedCredits.add(creditId);
-
-      const credit =
-        await CreditTransaction.findById(creditId).session(session);
-      if (!credit) continue;
-
-      /* ---------------- INSTANT CREDIT ---------------- */
-
-      if (
-        credit.isInstant &&
-        String(credit.sourceDebitId) === String(transaction._id)
-      ) {
-        // 🔥 delete instant credit completely
-        await CreditTransaction.deleteOne({ _id: credit._id }, { session });
-      } else {
-        /* ---------------- NORMAL CREDIT ---------------- */
-
-        // collect all allocations of this credit linked to this debit
-        const relatedAllocations = allocations.filter(
-          (a) => String(a.creditTransactionId) === creditId,
+        // Debits they paid lose that money (this debit is deleted anyway);
+        // the credits themselves are deleted, so don't touch them.
+        const onOtherDebits = instantAllocations.filter(
+          (a) => String(a.debitTransactionId) !== String(transaction._id),
         );
+        await reverseAllocations(onOtherDebits, session, { adjustCredits: false });
 
-        let totalToRestore = 0;
-
-        for (const a of relatedAllocations) {
-          totalToRestore += a.paidAmount;
-        }
-
-        // restore credit balance
-        credit.allocatedAmount -= totalToRestore;
-        credit.unallocatedAmount += totalToRestore;
-
-        if (credit.allocatedAmount < 0) credit.allocatedAmount = 0;
-
-        await credit.save({ session });
-
-        // re-run allocation (FIFO)
-        await autoAllocatePayments(credit, session);
+        await PaymentAllocation.deleteMany(
+          { creditTransactionId: { $in: [...instantIds] } },
+          { session },
+        );
+        await CreditTransaction.deleteMany(
+          { _id: { $in: [...instantIds] } },
+          { session },
+        );
       }
-    }
 
-    /* ---------------- DELETE ALLOCATIONS ---------------- */
+      /* ---------------- 2. NORMAL CREDITS ON THIS DEBIT ---------------- */
+      const remainingAllocations = await PaymentAllocation.find({
+        debitTransactionId: transaction._id,
+      }).session(session);
 
-    await PaymentAllocation.deleteMany(
-      { debitTransactionId: transaction._id },
-      { session },
-    );
+      // Give money back to the credits; no need to update the debit.
+      await reverseAllocations(remainingAllocations, session, {
+        adjustDebits: false,
+      });
 
-    /* ---------------- UPDATE TENDER ---------------- */
+      /* ---------------- 3. TENDER + DELETE ---------------- */
+      await adjustTenderUtilization(
+        transaction.tenderId,
+        userId,
+        -transaction.grandTotal,
+        session,
+      );
 
-    await Tender.findOneAndUpdate(
-      { _id: transaction.tenderId, ownerId: userId },
-      { $inc: { amountUtilized: -transaction.grandTotal } },
-      { session },
-    );
+      await DebitTransaction.deleteOne({ _id: transaction._id }, { session });
 
-    /* ---------------- DELETE DEBIT ---------------- */
-
-    await DebitTransaction.deleteOne({ _id: transaction._id }, { session });
-
-    /* ---------------- COMMIT ---------------- */
-
-    await session.commitTransaction();
+      /* ---------------- 4. RE-MATCH ---------------- */
+      // Freed credit money goes to other open debits; debits that lost an
+      // instant payment's leftover can be paid by other credits.
+      await reallocateVendorCredits(userId, transaction.vendorId, session);
+    });
 
     res.json({
       message:
         "Debit deleted successfully (instant credits removed, normal credits restored)",
     });
   } catch (err) {
-    await session.abortTransaction();
-
-    console.error("Delete debit transaction error:", err);
-
-    res.status(500).json({
-      message: err.message || "Failed to delete transaction safely",
-    });
-  } finally {
-    session.endSession();
+    sendError(res, err, "Failed to delete transaction safely");
   }
 });
 

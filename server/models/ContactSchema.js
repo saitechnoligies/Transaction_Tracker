@@ -31,6 +31,8 @@ const contactSchema = new mongoose.Schema(
       type: String,
       lowercase: true,
       trim: true,
+      // Store a blank email as "no email" so it never counts as a duplicate.
+      set: (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
     },
 
     // 🧾 Tax & Identity
@@ -72,7 +74,16 @@ const contactSchema = new mongoose.Schema(
 /**
  * ❗ Prevent duplicates PER USER
  */
-contactSchema.index({ ownerId: 1, email: 1 }, { unique: true, sparse: true });
+// A sparse COMPOUND index still indexes every doc that has ownerId, so all
+// contacts without an email collided. Only enforce uniqueness for real emails.
+contactSchema.index(
+  { ownerId: 1, email: 1 },
+  {
+    unique: true,
+    name: "owner_email_unique",
+    partialFilterExpression: { email: { $type: "string" } },
+  },
+);
 contactSchema.index({ ownerId: 1, phone: 1 }, { unique: true });
 
 const Contact = mongoose.model("Contact", contactSchema);

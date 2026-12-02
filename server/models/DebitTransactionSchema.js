@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import debitItemSchema from "./debitItemSchema.js";
+import { round2 } from "../utils/money.js";
 
 const debitTransactionSchema = new mongoose.Schema(
   {
@@ -67,7 +68,10 @@ const debitTransactionSchema = new mongoose.Schema(
 );
 
 debitTransactionSchema.pre("save", function () {
-  if (this.paidAmount >= this.grandTotal) {
+  this.paidAmount = round2(Math.max(this.paidAmount || 0, 0));
+  this.grandTotal = round2(this.grandTotal);
+
+  if (this.paidAmount >= this.grandTotal && this.grandTotal > 0) {
     this.paymentStatus = "PAID";
   } else if (this.paidAmount > 0) {
     this.paymentStatus = "PARTIALLY_PAID";

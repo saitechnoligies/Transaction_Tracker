@@ -56,7 +56,9 @@ function MakePayment() {
       toast.success("Payment recorded successfully");
       navigate(`/transactions/credit/${creditId}`);
     } catch (err) {
-      toast.error("Payment failed. Please try again.");
+      toast.error(
+        err.response?.data?.message || "Payment failed. Please try again.",
+      );
     }
   };
 

@@ -25,7 +25,9 @@ function Input({
 
       <input
         type={type}
-        step={step}
+        // Browsers default number inputs to step=1, which rejects decimals
+        // like 12.5 on submit. Allow any decimal unless a step is given.
+        step={step ?? (type === "number" ? "any" : undefined)}
         placeholder={placeholder}
         disabled={disabled}
         readOnly={readOnly}

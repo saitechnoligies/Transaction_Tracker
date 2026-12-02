@@ -4,6 +4,7 @@ import { useNavigate, useParams, Link } from "react-router-dom";
 import axiosInstance from "../../apis/axiosInstance";
 import Input from "../Input";
 import Select from "../Select";
+import { calcDebitTotals, formatAmount } from "../../utils/money";
 
 function EditDebitTransaction() {
   const navigate = useNavigate();
@@ -87,24 +88,8 @@ function EditDebitTransaction() {
   }, [id, setValue]);
 
   /* ---------------- CALCULATIONS ---------------- */
-  const totals = watchedItems.reduce(
-    (acc, item) => {
-      const price = Number(item.price) || 0;
-      const quantity = Number(item.quantity) || 0;
-      const tax = Number(item.taxPercentage) || 0;
-
-      const taxable = price * quantity;
-      const taxAmount = (taxable * tax) / 100;
-
-      acc.taxableAmount += taxable;
-      acc.cgst += taxAmount / 2;
-      acc.sgst += taxAmount / 2;
-      acc.grandTotal += taxable + taxAmount;
-
-      return acc;
-    },
-    { taxableAmount: 0, cgst: 0, sgst: 0, grandTotal: 0 },
-  );
+  // Same per-line rounding as the server, so shown totals = saved totals.
+  const totals = calcDebitTotals(watchedItems);
 
   /* ---------------- SUBMIT ---------------- */
   const onSubmit = async (data) => {
@@ -133,7 +118,11 @@ function EditDebitTransaction() {
   };
   const handleCreateItem = async () => {
     try {
-      const res = await axiosInstance.post("/item/newitem", newItemData);
+      const res = await axiosInstance.post("/item/newitem", {
+        ...newItemData,
+        price: Number(newItemData.price) || 0,
+        taxPercentage: Number(newItemData.taxPercentage) || 0,
+      });
 
       setItems((prev) => [...prev, res.data]);
 
@@ -411,7 +400,7 @@ function EditDebitTransaction() {
                       label="Price"
                       name={`items.${index}.price`}
                       type="number"
-                      step="0.01"
+                      step="any"
                       register={register}
                       required
                     />
@@ -419,7 +408,7 @@ function EditDebitTransaction() {
                       label="Quantity"
                       name={`items.${index}.quantity`}
                       type="number"
-                      step="0.01"
+                      step="any"
                       register={register}
                       required
                     />
@@ -497,7 +486,7 @@ function EditDebitTransaction() {
                   onChange={(e) =>
                     setNewItemData({
                       ...newItemData,
-                      price: Number(e.target.value),
+                      price: e.target.value,
                     })
                   }
                 />
@@ -509,7 +498,7 @@ function EditDebitTransaction() {
                   onChange={(e) =>
                     setNewItemData({
                       ...newItemData,
-                      taxPercentage: Number(e.target.value),
+                      taxPercentage: e.target.value,
                     })
                   }
                 />
@@ -536,16 +525,16 @@ function EditDebitTransaction() {
           {/* Totals */}
           <div className="grid grid-cols-2 gap-4 bg-gray-50 border rounded-xl p-4 text-sm">
             <p>Taxable</p>
-            <p className="text-right">₹ {totals.taxableAmount}</p>
+            <p className="text-right">₹ {formatAmount(totals.taxableAmount)}</p>
 
             <p>CGST</p>
-            <p className="text-right">₹ {totals.cgst}</p>
+            <p className="text-right">₹ {formatAmount(totals.cgst)}</p>
 
             <p>SGST</p>
-            <p className="text-right">₹ {totals.sgst}</p>
+            <p className="text-right">₹ {formatAmount(totals.sgst)}</p>
 
             <p className="font-bold">Grand Total</p>
-            <p className="text-right font-bold">₹ {totals.grandTotal}</p>
+            <p className="text-right font-bold">₹ {formatAmount(totals.grandTotal)}</p>
           </div>
 
           {/* Notes */}

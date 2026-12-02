@@ -237,6 +237,8 @@ function CreditSelection() {
 
                 <input
                   type="number"
+                  step="any"
+                  min="0"
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
                   placeholder="0.00"

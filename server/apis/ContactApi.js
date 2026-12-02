@@ -82,11 +82,18 @@ ContactApp.put("/:id", requireAuth(), async (req, res) => {
     const { userId } = req.auth();
 
     // ❗ Prevent ownership tampering
-    const { ownerId, ...safeBody } = req.body;
+    const { ownerId, _id, ...safeBody } = req.body;
+
+    // A blank email means "remove the email" (stored as no email, never "").
+    const update = { $set: safeBody };
+    if (typeof safeBody.email === "string" && safeBody.email.trim() === "") {
+      delete safeBody.email;
+      update.$unset = { email: 1 };
+    }
 
     const contact = await Contact.findOneAndUpdate(
       { _id: req.params.id, ownerId: userId },
-      safeBody,
+      update,
       { new: true, runValidators: true }
     );
 
@@ -96,6 +103,11 @@ ContactApp.put("/:id", requireAuth(), async (req, res) => {
 
     res.json(contact);
   } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({
+        message: "Contact with same email or phone already exists",
+      });
+    }
     console.error("Update contact error:", err);
     res.status(500).json({ message: "Failed to update contact" });
   }

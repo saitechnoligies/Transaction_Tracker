@@ -136,7 +136,7 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
       toast.success("Payment recorded");
       navigate("/transactions/credit/list");
     } catch (err) {
-      toast.error("Payment failed");
+      toast.error(err.response?.data?.message || "Payment failed");
     }
   };
 
@@ -289,6 +289,8 @@ function VendorPayment({ editMode = false, initialData, onSubmit }) {
 
                     <input
                       type="number"
+                      step="any"
+                      min="0"
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       placeholder="0.00"

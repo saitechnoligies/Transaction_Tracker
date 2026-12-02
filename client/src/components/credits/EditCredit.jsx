@@ -51,7 +51,7 @@ function EditCredit() {
       toast.success("Payment updated successfully");
       navigate("/transactions/credit/list");
     } catch (err) {
-      toast.error("Failed to update payment");
+      toast.error(err.response?.data?.message || "Failed to update payment");
     }
   };
 

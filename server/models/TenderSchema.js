@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { round2, gt } from "../utils/money.js";
 
 const tenderSchema = new mongoose.Schema(
   {
@@ -60,7 +61,8 @@ tenderSchema.set("toObject", { virtuals: true });
 
 // ✅ Prevent over-utilization before saving
 tenderSchema.pre("save", function () {
-  if (this.amountUtilized > this.workValue) {
+  this.amountUtilized = round2(this.amountUtilized);
+  if (gt(this.amountUtilized, this.workValue)) {
     throw new Error("Amount utilized cannot exceed work value");
   }
 });

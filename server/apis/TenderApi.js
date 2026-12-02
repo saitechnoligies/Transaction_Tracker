@@ -1,8 +1,16 @@
 import express from "express";
 import { requireAuth } from "@clerk/express";
 import Tender from "../models/TenderSchema.js";
+import { round2 } from "../utils/money.js";
 
 const TenderApp = express.Router();
+
+/** Work value = tender value minus the tender percentage, rounded to paise. */
+function calcWorkValue(tenderValue, tenderPercentage) {
+  return round2(
+    (Number(tenderValue) * (100 - Number(tenderPercentage))) / 100,
+  );
+}
 
 /**
  * ➕ Create new tender
@@ -23,8 +31,8 @@ TenderApp.post("/newtender", requireAuth(), async (req, res) => {
       tenderPercentage,
     } = req.body;
 
-    // Calculate securely on backend
-    const workValue = (tenderValue * (100 - tenderPercentage)) / 100;
+    // Calculate securely on backend (rounded to paise)
+    const workValue = calcWorkValue(tenderValue, tenderPercentage);
 
     const tender = await Tender.create({
       ownerId: userId,
@@ -96,8 +104,46 @@ TenderApp.put("/:id", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
 
-    // ❗ Do NOT allow status manipulation here
-    const { status, ownerId, completedAt, ...safeBody } = req.body;
+    // ❗ Do NOT allow status or spend manipulation here.
+    // amountUtilized is maintained only by debit create/edit/delete.
+    const {
+      status,
+      ownerId,
+      completedAt,
+      amountUtilized,
+      isArchived,
+      ...safeBody
+    } = req.body;
+
+    const current = await Tender.findOne({
+      _id: req.params.id,
+      ownerId: userId,
+    }).select("amountUtilized tenderValue tenderPercentage");
+
+    if (!current) {
+      return res.status(404).json({ message: "Tender not found" });
+    }
+
+    // workValue is always derived on the server, never taken from the client.
+    delete safeBody.workValue;
+    delete safeBody.balance;
+    if (
+      safeBody.tenderValue !== undefined ||
+      safeBody.tenderPercentage !== undefined
+    ) {
+      safeBody.workValue = calcWorkValue(
+        safeBody.tenderValue ?? current.tenderValue,
+        safeBody.tenderPercentage ?? current.tenderPercentage,
+      );
+    }
+
+    if (safeBody.workValue !== undefined) {
+      if (safeBody.workValue < current.amountUtilized) {
+        return res.status(400).json({
+          message: `Work value cannot be lower than the amount already utilized (${current.amountUtilized})`,
+        });
+      }
+    }
 
     const tender = await Tender.findOneAndUpdate(
       { _id: req.params.id, ownerId: userId },

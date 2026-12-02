@@ -11,13 +11,28 @@ import ItemApp from "./apis/ItemApi.js";
 import TransactionApp from "./apis/TransactionApi.js";
 import CreditApp from "./apis/CreditTransactionApi.js";
 import LedgerApp from "./apis/LedgerApi.js";
+import { fixContactEmailIndex } from "./utils/migrations.js";
 
 dotenv.config();
 
 const app = express();
 
 /* ---------------- MIDDLEWARE ---------------- */
-app.use(cors());
+// CLIENT_ORIGINS: comma-separated list of allowed front-end origins,
+// e.g. "https://your-app.vercel.app,http://localhost:5173"
+const allowedOrigins = (process.env.CLIENT_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+if (allowedOrigins.length) {
+  app.use(cors({ origin: allowedOrigins }));
+} else {
+  console.warn(
+    "CLIENT_ORIGINS is not set – CORS allows every origin. Set it in production.",
+  );
+  app.use(cors());
+}
 app.use(express.json());
 app.use(clerkMiddleware());
 
@@ -49,8 +64,10 @@ const PORT = process.env.PORT || 4000;
 
 mongoose
   .connect(process.env.DBURL)
-  .then(() => {
+  .then(async () => {
     console.log("MongoDB connected successfully");
+
+    await fixContactEmailIndex();
 
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);

@@ -2,86 +2,88 @@ import express from "express";
 import mongoose from "mongoose";
 import { requireAuth } from "@clerk/express";
 import { generatePaymentReceipt } from "../utils/generatePaymentReceipt.js";
-import { autoAllocatePayments } from "../utils/autoAllocatePayments.js";
+import {
+  reallocateVendorCredits,
+  reverseAllocations,
+} from "../utils/allocation.js";
+import { findActiveVendor } from "../utils/debit.js";
+import { round2, isPositive } from "../utils/money.js";
+import {
+  assertObjectId,
+  badRequest,
+  notFound,
+  runInTransaction,
+  sendError,
+} from "../utils/http.js";
 
 import CreditTransaction from "../models/CreditTransactionSchema.js";
 import PaymentAllocation from "../models/PaymentAllocationSchema.js";
-import DebitTransaction from "../models/DebitTransactionSchema.js";
 
 const CreditApp = express.Router();
 
+/** Validates the editable payment fields shared by create and update. */
+function readPaymentBody(body) {
+  const { vendorId, tenderId, paymentDate, paymentMode, referenceNo, notes } = body;
+  const totalPaidAmount = round2(body.totalPaidAmount);
+
+  if (!isPositive(totalPaidAmount)) {
+    throw badRequest("Payment amount must be greater than 0");
+  }
+  if (!vendorId) throw badRequest("Vendor is required");
+  assertObjectId(vendorId, "vendor ID");
+  if (tenderId) assertObjectId(tenderId, "tender ID");
+  if (!paymentDate || Number.isNaN(new Date(paymentDate).getTime())) {
+    throw badRequest("Valid payment date is required");
+  }
+  if (!paymentMode) throw badRequest("Payment mode is required");
+
+  return {
+    vendorId,
+    // Only included when sent, so an edit without tenderId keeps the old one.
+    ...(tenderId ? { tenderId } : {}),
+    paymentDate: new Date(paymentDate),
+    paymentMode,
+    referenceNo,
+    notes,
+    totalPaidAmount,
+  };
+}
+
 /**
  * CREATE CREDIT PAYMENT
- * Now supports:
- * - unallocated payments
- * - automatic FIFO allocation
+ * Records the payment, then FIFO-matches it (with any older unallocated
+ * payments of the vendor) against open debits.
  */
 CreditApp.post("/credit", requireAuth(), async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const { userId } = req.auth();
+    const payment = readPaymentBody(req.body);
 
-    const {
-      vendorId,
-      tenderId,
-      paymentDate,
-      paymentMode,
-      referenceNo,
-      notes,
-      totalPaidAmount,
-    } = req.body;
+    const credit = await runInTransaction(async (session) => {
+      await findActiveVendor(payment.vendorId, userId, session);
 
-    if (!totalPaidAmount || totalPaidAmount <= 0) {
-      return res.status(400).json({
-        message: "Payment amount must be greater than 0",
-      });
-    }
+      const [created] = await CreditTransaction.create(
+        [
+          {
+            ownerId: userId,
+            ...payment,
+            allocatedAmount: 0,
+            unallocatedAmount: payment.totalPaidAmount,
+          },
+        ],
+        { session },
+      );
 
-    /**
-     * 1️⃣ Create credit with full amount unallocated
-     */
-    const [credit] = await CreditTransaction.create(
-      [
-        {
-          ownerId: userId,
-          vendorId,
-          tenderId,
-          paymentDate: new Date(paymentDate),
-          paymentMode,
-          referenceNo,
-          notes,
-          totalPaidAmount,
-
-          allocatedAmount: 0,
-          unallocatedAmount: totalPaidAmount,
-        },
-      ],
-      { session },
-    );
-
-    /**
-     * 2️⃣ Auto allocate payment to open invoices (FIFO)
-     */
-    await autoAllocatePayments(credit, session);
-
-    await session.commitTransaction();
-    session.endSession();
+      await reallocateVendorCredits(userId, payment.vendorId, session);
+      return created;
+    });
 
     res.status(201).json({
       message: "Payment recorded successfully",
       creditTransactionId: credit._id,
     });
   } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
-
-    console.error("Credit transaction error:", err);
-
-    res.status(500).json({
-      message: err.message || "Failed to process payment",
-    });
+    sendError(res, err, "Failed to process payment");
   }
 });
 
@@ -194,229 +196,111 @@ CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
   }
 });
 
-CreditApp.put("/credit/:id", requireAuth(), async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
 
+/**
+ * UPDATE CREDIT PAYMENT
+ * Reverses all its allocations, applies the edit, then re-matches every
+ * affected vendor (old and new) so freed debits get paid by other credits.
+ */
+CreditApp.put("/credit/:id", requireAuth(), async (req, res) => {
   try {
     const { userId } = req.auth();
     const { id } = req.params;
 
-    const {
-      vendorId,
-      paymentDate,
-      paymentMode,
-      referenceNo,
-      notes,
-      totalPaidAmount,
-    } = req.body;
+    assertObjectId(id, "credit ID");
+    const payment = readPaymentBody(req.body);
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      throw new Error("Invalid credit ID");
-    }
+    const creditId = await runInTransaction(async (session) => {
+      const credit = await CreditTransaction.findOne({
+        _id: id,
+        ownerId: userId,
+      }).session(session);
 
-    if (!totalPaidAmount || totalPaidAmount <= 0) {
-      throw new Error("Amount must be greater than 0");
-    }
-
-    /* ---------------- FETCH CREDIT ---------------- */
-
-    const credit = await CreditTransaction.findOne({
-      _id: id,
-      ownerId: userId,
-    }).session(session);
-
-    if (!credit) {
-      throw new Error("Credit not found");
-    }
-
-    if (credit.isInstant) {
-      await session.abortTransaction();
-
-      return res.status(400).json({
-        message:
+      if (!credit) throw notFound("Credit not found");
+      if (credit.isInstant) {
+        throw badRequest(
           "This payment cannot be edited because it was created from an instant transaction.",
-      });
-    }
-
-    /* ---------------- STEP 1: REVERSE OLD ALLOCATIONS ---------------- */
-
-    const allocations = await PaymentAllocation.find({
-      creditTransactionId: credit._id,
-    }).session(session);
-
-    for (const alloc of allocations) {
-      const debit = await DebitTransaction.findById(
-        alloc.debitTransactionId,
-      ).session(session);
-
-      if (!debit) continue;
-
-      debit.paidAmount -= alloc.paidAmount;
-
-      if (debit.paidAmount < 0) debit.paidAmount = 0;
-
-      // update status
-      if (debit.paidAmount === 0) {
-        debit.paymentStatus = "UNPAID";
-      } else if (debit.paidAmount < debit.grandTotal) {
-        debit.paymentStatus = "PARTIALLY_PAID";
-      } else {
-        debit.paymentStatus = "PAID";
+        );
       }
 
-      await debit.save({ session });
-    }
+      const oldVendorId = credit.vendorId ? String(credit.vendorId) : null;
 
-    await PaymentAllocation.deleteMany(
-      { creditTransactionId: credit._id },
-      { session },
-    );
+      // Moving the payment to another vendor requires that vendor to be active.
+      if (oldVendorId !== String(payment.vendorId)) {
+        await findActiveVendor(payment.vendorId, userId, session);
+      }
 
-    /* ---------------- STEP 2: UPDATE CREDIT ---------------- */
+      /* 1. Reverse old allocations (debits lose this payment) */
+      const allocations = await PaymentAllocation.find({
+        creditTransactionId: credit._id,
+      }).session(session);
+      await reverseAllocations(allocations, session, { adjustCredits: false });
 
-    credit.vendorId = vendorId;
-    credit.paymentDate = new Date(paymentDate);
-    credit.paymentMode = paymentMode;
-    credit.referenceNo = referenceNo;
-    credit.notes = notes;
+      /* 2. Apply the edit with a clean allocation state */
+      Object.assign(credit, payment, {
+        allocatedAmount: 0,
+        unallocatedAmount: payment.totalPaidAmount,
+      });
+      await credit.save({ session });
 
-    credit.totalPaidAmount = totalPaidAmount;
+      /* 3. Re-match (oldest payment first, this one included) */
+      await reallocateVendorCredits(userId, payment.vendorId, session);
+      if (oldVendorId && oldVendorId !== String(payment.vendorId)) {
+        await reallocateVendorCredits(userId, oldVendorId, session);
+      }
 
-    // reset allocation
-    credit.allocatedAmount = 0;
-    credit.unallocatedAmount = totalPaidAmount;
-
-    await credit.save({ session });
-
-    /* ---------------- STEP 3: RE-ALLOCATE ---------------- */
-
-    await autoAllocatePayments(credit, session);
-
-    /* ---------------- COMMIT ---------------- */
-
-    await session.commitTransaction();
+      return credit._id;
+    });
 
     res.json({
       message: "Credit updated successfully",
-      creditId: credit._id,
+      creditId,
     });
   } catch (err) {
-    await session.abortTransaction();
-
-    console.error("Update credit error:", err);
-
-    res.status(500).json({
-      message: err.message || "Failed to update credit",
-    });
-  } finally {
-    session.endSession();
+    sendError(res, err, "Failed to update credit");
   }
 });
 
+/**
+ * DELETE CREDIT PAYMENT
+ * Reverses its allocations, deletes it, then lets the vendor's other
+ * unallocated payments cover the debits it used to pay.
+ */
 CreditApp.delete("/credit/:id", requireAuth(), async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
   try {
     const { userId } = req.auth();
     const { id } = req.params;
 
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      await session.abortTransaction();
-      return res.status(400).json({
-        message: "Invalid credit ID",
-      });
-    }
+    assertObjectId(id, "credit ID");
 
-    const credit = await CreditTransaction.findOne({
-      _id: id,
-      ownerId: userId,
-    }).session(session);
+    await runInTransaction(async (session) => {
+      const credit = await CreditTransaction.findOne({
+        _id: id,
+        ownerId: userId,
+      }).session(session);
 
-    if (!credit) {
-      await session.abortTransaction();
-      return res.status(404).json({
-        message: "Credit transaction not found",
-      });
-    }
-
-    // 🔥 ADD HERE
-    if (credit.isInstant) {
-      await session.abortTransaction();
-
-      return res.status(400).json({
-        message:
+      if (!credit) throw notFound("Credit transaction not found");
+      if (credit.isInstant) {
+        throw badRequest(
           "This payment cannot be deleted because it was created from an instant transaction. Delete the related debit instead.",
-      });
-    }
-
-    /* -----------------------------
-       1️⃣ Find Allocations
-    ------------------------------ */
-
-    const allocations = await PaymentAllocation.find({
-      creditTransactionId: credit._id,
-    }).session(session);
-
-    /* -----------------------------
-       2️⃣ Reverse Debit Payments
-    ------------------------------ */
-
-    for (const alloc of allocations) {
-      const debit = await DebitTransaction.findById(
-        alloc.debitTransactionId,
-      ).session(session);
-
-      if (!debit) continue;
-
-      debit.paidAmount -= alloc.paidAmount;
-
-      if (debit.paidAmount < 0) debit.paidAmount = 0;
-
-      /* Update Payment Status */
-
-      if (debit.paidAmount === 0) {
-        debit.paymentStatus = "UNPAID";
-      } else if (debit.paidAmount < debit.grandTotal) {
-        debit.paymentStatus = "PARTIALLY_PAID";
-      } else {
-        debit.paymentStatus = "PAID";
+        );
       }
 
-      await debit.save({ session });
-    }
+      const allocations = await PaymentAllocation.find({
+        creditTransactionId: credit._id,
+      }).session(session);
+      await reverseAllocations(allocations, session, { adjustCredits: false });
 
-    /* -----------------------------
-       3️⃣ Delete Allocations
-    ------------------------------ */
+      await CreditTransaction.deleteOne({ _id: credit._id }, { session });
 
-    await PaymentAllocation.deleteMany(
-      { creditTransactionId: credit._id },
-      { session },
-    );
-
-    /* -----------------------------
-       4️⃣ Delete Credit Transaction
-    ------------------------------ */
-
-    await CreditTransaction.deleteOne({ _id: credit._id }, { session });
-
-    await session.commitTransaction();
+      await reallocateVendorCredits(userId, credit.vendorId, session);
+    });
 
     res.json({
       message: "Credit transaction deleted successfully",
     });
   } catch (err) {
-    await session.abortTransaction();
-
-    console.error("Delete credit error:", err);
-
-    res.status(500).json({
-      message: "Failed to delete credit transaction",
-    });
-  } finally {
-    session.endSession();
+    sendError(res, err, "Failed to delete credit transaction");
   }
 });
 

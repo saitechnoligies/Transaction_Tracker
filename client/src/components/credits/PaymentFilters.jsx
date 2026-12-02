@@ -117,6 +117,7 @@ export default function PaymentFilters({
               <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Min Amount Paid</label>
               <input
                 type="number"
+                step="any"
                 value={tempFilters.minAmount || ""}
                 onChange={(e) => setTempFilters(prev => ({ ...prev, minAmount: e.target.value }))}
                 placeholder="Min value..."
@@ -128,6 +129,7 @@ export default function PaymentFilters({
               <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Max Amount Paid</label>
               <input
                 type="number"
+                step="any"
                 value={tempFilters.maxAmount || ""}
                 onChange={(e) => setTempFilters(prev => ({ ...prev, maxAmount: e.target.value }))}
                 placeholder="Max value..."

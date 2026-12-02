@@ -4,6 +4,7 @@ import { useNavigate, Link } from "react-router-dom";
 import axiosInstance from "../../apis/axiosInstance";
 import Input from "../Input";
 import Select from "../Select";
+import { calcDebitTotals, formatAmount } from "../../utils/money";
 
 function AddDebitTransaction() {
   const navigate = useNavigate();
@@ -61,24 +62,8 @@ function AddDebitTransaction() {
   }, []);
 
   /* ---------------- CALCULATIONS ---------------- */
-  const totals = watchedItems.reduce(
-    (acc, item) => {
-      const price = Number(item.price) || 0;
-      const quantity = Number(item.quantity) || 0;
-      const tax = Number(item.taxPercentage) || 0;
-
-      const taxable = price * quantity;
-      const taxAmount = (taxable * tax) / 100;
-
-      acc.taxableAmount += taxable;
-      acc.cgst += taxAmount / 2;
-      acc.sgst += taxAmount / 2;
-      acc.grandTotal += taxable + taxAmount;
-
-      return acc;
-    },
-    { taxableAmount: 0, cgst: 0, sgst: 0, grandTotal: 0 },
-  );
+  // Same per-line rounding as the server, so shown totals = saved totals.
+  const totals = calcDebitTotals(watchedItems);
 
   /* ---------------- SUBMIT ---------------- */
   const onSubmit = async (data) => {
@@ -136,7 +121,11 @@ function AddDebitTransaction() {
     }
 
     try {
-      const res = await axiosInstance.post("/item/newitem", newItemData);
+      const res = await axiosInstance.post("/item/newitem", {
+        ...newItemData,
+        price: Number(newItemData.price) || 0,
+        taxPercentage: Number(newItemData.taxPercentage) || 0,
+      });
 
       setItems((prev) => [...prev, res.data]);
 
@@ -337,7 +326,7 @@ function AddDebitTransaction() {
 
                     <Input
                       label="Price"
-                      step="0.01"
+                      step="any"
                       name={`items.${index}.price`}
                       type="number"
                       register={register}
@@ -346,7 +335,7 @@ function AddDebitTransaction() {
 
                     <Input
                       label="Quantity"
-                      step="0.01"
+                      step="any"
                       name={`items.${index}.quantity`}
                       type="number"
                       register={register}
@@ -405,7 +394,7 @@ function AddDebitTransaction() {
                     onChange={(e) =>
                       setNewItemData({
                         ...newItemData,
-                        price: Number(e.target.value),
+                        price: e.target.value,
                       })
                     }
                   />
@@ -417,7 +406,7 @@ function AddDebitTransaction() {
                     onChange={(e) =>
                       setNewItemData({
                         ...newItemData,
-                        taxPercentage: Number(e.target.value),
+                        taxPercentage: e.target.value,
                       })
                     }
                   />
@@ -549,7 +538,7 @@ const CalcRow = ({ label, value, highlight }) => (
       {label}
     </p>
     <p className={`text-right ${highlight ? "font-bold text-green-700" : ""}`}>
-      ₹ {Number(value).toFixed(2)}
+      ₹ {formatAmount(value)}
     </p>
   </>
 );

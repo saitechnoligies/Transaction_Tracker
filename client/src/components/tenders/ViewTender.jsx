@@ -8,6 +8,7 @@ const InfoCard = ({ label, value }) => (
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import axiosInstance from "../../apis/axiosInstance";
+import { formatAmount } from "../../utils/money";
 
 function ViewTender() {
   const { id } = useParams();
@@ -82,7 +83,7 @@ function ViewTender() {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               <InfoCard
                 label="Tender Value"
-                value={`₹ ${tender.tenderValue?.toLocaleString()}`}
+                value={tender.tenderValue != null ? `₹ ${formatAmount(tender.tenderValue)}` : "-"}
               />
               <InfoCard
                 label="Tender %"
@@ -90,23 +91,23 @@ function ViewTender() {
               />
               <InfoCard
                 label="Work Value"
-                value={`₹ ${tender.workValue?.toLocaleString()}`}
+                value={tender.workValue != null ? `₹ ${formatAmount(tender.workValue)}` : "-"}
               />
               <InfoCard
                 label="Balance"
-                value={`₹ ${tender.balance?.toLocaleString()}`}
+                value={tender.balance != null ? `₹ ${formatAmount(tender.balance)}` : "-"}
               />
               <InfoCard
                 label="EMD 1"
-                value={`₹ ${tender.emd1?.toLocaleString() || "-"}`}
+                value={tender.emd1 != null ? `₹ ${formatAmount(tender.emd1)}` : "-"}
               />
               <InfoCard
                 label="EMD 1.5"
-                value={`₹ ${tender.emd1_5?.toLocaleString() || "-"}`}
+                value={tender.emd1_5 != null ? `₹ ${formatAmount(tender.emd1_5)}` : "-"}
               />
               <InfoCard
                 label="FSD"
-                value={`₹ ${tender.fsd?.toLocaleString() || "-"}`}
+                value={tender.fsd != null ? `₹ ${formatAmount(tender.fsd)}` : "-"}
               />
             </div>
 
