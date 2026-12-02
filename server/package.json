@@ -15,9 +15,11 @@
   "description": "",
   "dependencies": {
     "@clerk/express": "^1.7.62",
+    "@fontsource/inter": "^5.1.0",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
+    "fontkit": "^2.0.4",
     "mongodb": "^7.1.0",
     "mongoose": "^9.3.0",
     "morgan": "^1.10.1",

@@ -156,7 +156,7 @@ CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
     const credit = await CreditTransaction.findOne({
       _id: id,
       ownerId: userId,
-    }).populate("vendorId", "name");
+    }).populate("vendorId", "name phone gstin address");
 
     if (!credit) {
       return res.status(404).json({ message: "Receipt not found" });
@@ -164,29 +164,44 @@ CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
 
     const allocations = await PaymentAllocation.find({
       creditTransactionId: credit._id,
-    }).populate("debitTransactionId");
+    })
+      .sort({ createdAt: 1 })
+      .populate({
+        path: "debitTransactionId",
+        select: "transactionDate grandTotal referenceNumber items tenderId",
+        populate: { path: "tenderId", select: "workName" },
+      });
 
     const receiptData = {
       creditId: credit._id,
       paymentDate: credit.paymentDate,
       paymentMode: credit.paymentMode,
       referenceNo: credit.referenceNo,
-      vendorName: credit.vendorId?.name,
+      notes: credit.notes,
+      isInstant: !!credit.isInstant,
+      vendor: {
+        name: credit.vendorId?.name,
+        phone: credit.vendorId?.phone,
+        gstin: credit.vendorId?.gstin,
+        address: credit.vendorId?.address,
+      },
       totalPaidAmount: credit.totalPaidAmount,
+      allocatedAmount: credit.allocatedAmount,
+      unallocatedAmount: credit.unallocatedAmount,
 
-      allocations: allocations.map((a) => ({
-        debitId: a.debitTransactionId?._id,
-        debitDate: a.debitTransactionId?.transactionDate,
-        debitGrandTotal: a.debitTransactionId?.grandTotal,
-        paidAmount: a.paidAmount,
-
-        items: a.debitTransactionId?.items?.map((i) => ({
-          name: i.itemName,
-          qty: i.quantity,
-          price: i.price,
-          total: i.grandTotal,
-        })),
-      })),
+      // Snapshot fields keep a row readable even if the debit was later deleted.
+      allocations: allocations.map((a) => {
+        const d = a.debitTransactionId;
+        return {
+          debitDate: d?.transactionDate ?? a.debitDate,
+          reference: d?.referenceNumber || null,
+          workName: d?.tenderId?.workName || a.debitWorkName || null,
+          items: (d?.items ?? a.debitItems ?? []).map((i) => i.itemName),
+          debitGrandTotal: d?.grandTotal ?? a.debitGrandTotal,
+          paidAmount: a.paidAmount,
+          deleted: !d,
+        };
+      }),
     };
 
     generatePaymentReceipt(res, receiptData);
