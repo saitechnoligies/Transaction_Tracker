@@ -1,120 +1,100 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Search } from "lucide-react";
 
+/** Select with a search box. `value` is a string, or an array when isMulti. */
 export default function SearchableDropdown({
   options = [],
-  value = [], // String (single) or Array (multi-select)
+  value = [],
   onChange,
-  placeholder = "Select...",
+  placeholder = "Select…",
   label,
-  isMulti = false
+  isMulti = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const dropdownRef = useRef(null);
+  const ref = useRef(null);
 
-  const filteredOptions = useMemo(() => {
+  const filtered = useMemo(() => {
     if (!search) return options;
-    return options.filter(opt =>
-      String(opt.label || "").toLowerCase().includes(search.toLowerCase())
-    );
+    const q = search.toLowerCase();
+    return options.filter((o) => String(o.label || "").toLowerCase().includes(q));
   }, [options, search]);
 
-  const selectedLabels = useMemo(() => {
+  const selectedLabel = useMemo(() => {
     if (isMulti) {
       const vals = Array.isArray(value) ? value : [];
-      if (vals.length === 0) return "";
-      const matches = options.filter(o => vals.includes(o.value)).map(o => o.label);
-      if (matches.length <= 2) return matches.join(", ");
-      return `${matches[0]} + ${matches.length - 1} more`;
-    } else {
-      const match = options.find(o => o.value === value);
-      return match ? match.label : "";
+      const names = options.filter((o) => vals.includes(o.value)).map((o) => o.label);
+      if (names.length <= 2) return names.join(", ");
+      return `${names[0]} + ${names.length - 1} more`;
     }
+    return options.find((o) => o.value === value)?.label || "";
   }, [options, value, isMulti]);
 
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    const close = (e) => ref.current && !ref.current.contains(e.target) && setIsOpen(false);
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
   }, []);
 
-  const handleSelect = (val) => {
+  const isSelected = (v) => (isMulti ? Array.isArray(value) && value.includes(v) : value === v);
+
+  const select = (v) => {
     if (isMulti) {
-      const currentVals = Array.isArray(value) ? value : [];
-      let newVals;
-      if (currentVals.includes(val)) {
-        newVals = currentVals.filter(v => v !== val);
-      } else {
-        newVals = [...currentVals, val];
-      }
-      onChange(newVals);
+      const cur = Array.isArray(value) ? value : [];
+      onChange(cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]);
     } else {
-      onChange(val);
+      onChange(v);
       setIsOpen(false);
     }
   };
 
-  const isSelected = (val) => {
-    if (isMulti) {
-      return Array.isArray(value) && value.includes(val);
-    }
-    return value === val;
-  };
-
   return (
-    <div ref={dropdownRef} className="relative flex flex-col space-y-1 w-full select-none" aria-label={label || placeholder}>
-      {label && <label className="text-xs font-bold text-gray-500 dark:text-gray-400">{label}</label>}
+    <div ref={ref} className="relative w-full">
+      {label && <span className="label text-xs">{label}</span>}
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-gray-100 cursor-pointer flex justify-between items-center h-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        onClick={() => setIsOpen((o) => !o)}
+        className="input flex items-center justify-between gap-2 text-left"
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
       >
-        <span className="truncate text-left">
-          {selectedLabels || placeholder}
-        </span>
-        <svg className={`w-4 h-4 text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-        </svg>
+        <span className={`truncate ${selectedLabel ? "" : "text-gray-400"}`}>{selectedLabel || placeholder}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-800 border border-gray-350 dark:border-gray-700 rounded-lg shadow-xl z-50 max-h-60 overflow-hidden flex flex-col">
-          <input
-            type="text"
-            className="p-2 text-sm border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none"
-            placeholder="Search..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <div className="overflow-y-auto flex-1 max-h-48 divide-y divide-gray-100 dark:divide-gray-700">
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map((opt) => (
-                <div
-                  key={opt.value}
-                  onClick={() => handleSelect(opt.value)}
-                  className={`p-2.5 text-sm hover:bg-blue-50 dark:hover:bg-gray-700 text-gray-900 dark:text-gray-100 cursor-pointer flex items-center space-x-2 ${
-                    isSelected(opt.value) ? "bg-blue-50/50 dark:bg-gray-700/50 font-semibold" : ""
-                  }`}
-                >
-                  {isMulti && (
-                    <input
-                      type="checkbox"
-                      checked={isSelected(opt.value)}
-                      readOnly
-                      className="rounded text-blue-600 focus:ring-blue-500 dark:bg-gray-900 dark:border-gray-700"
-                    />
-                  )}
-                  <span className="truncate">{opt.label}</span>
-                </div>
+        <div className="card absolute left-0 right-0 top-full z-50 mt-1 overflow-hidden shadow-lg">
+          <div className="relative border-b border-gray-100 dark:border-gray-800">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+            <input
+              autoFocus
+              type="text"
+              className="w-full bg-transparent py-2 pl-8 pr-3 text-sm text-gray-900 outline-none placeholder:text-gray-400 dark:text-gray-100"
+              placeholder="Search…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <ul className="max-h-56 overflow-y-auto p-1" role="listbox">
+            {filtered.length ? (
+              filtered.map((o) => (
+                <li key={o.value}>
+                  <button
+                    type="button"
+                    onClick={() => select(o.value)}
+                    className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-800 ${
+                      isSelected(o.value) ? "font-medium text-blue-700 dark:text-blue-300" : "text-gray-700 dark:text-gray-200"
+                    }`}
+                  >
+                    <span className="truncate">{o.label}</span>
+                    {isSelected(o.value) && <Check className="h-4 w-4 shrink-0" />}
+                  </button>
+                </li>
               ))
             ) : (
-              <div className="p-3 text-sm text-gray-400 text-center">No options found</div>
+              <li className="muted px-3 py-4 text-center text-sm">No matches</li>
             )}
-          </div>
+          </ul>
         </div>
       )}
     </div>

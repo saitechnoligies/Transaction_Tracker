@@ -1,9 +1,10 @@
 import { SignUp } from "@clerk/clerk-react";
+import AuthLayout from "./AuthLayout";
 
 export default function SignUpPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <SignUp redirectUrl="/dashboard" />
-    </div>
+    <AuthLayout>
+      <SignUp redirectUrl="/dashboard" signInUrl="/sign-in" />
+    </AuthLayout>
   );
 }

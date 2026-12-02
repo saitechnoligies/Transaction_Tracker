@@ -1,5 +1,9 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import axiosInstance from "../apis/axiosInstance";
+import { ArrowDown, ArrowUp, ArrowUpDown, BarChart3, BookOpen } from "lucide-react";
+import { Amount, EmptyState, PageHeader, StatCard, TableSkeleton } from "./ui";
+import { ColumnsMenu, DateShortcuts, ExportMenu, Field, FilterChips } from "./report";
+import SearchableDropdown from "./credits/SearchableDropdown";
 import {
   formatCurrency,
   formatDate,
@@ -45,7 +49,7 @@ function VendorLedger() {
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch (e) {
+      } catch {
         // fallback
       }
     }
@@ -67,24 +71,16 @@ function VendorLedger() {
   }, [vendorId]);
 
   const [isAllVendors, setIsAllVendors] = useState(false);
-  const [summary, setSummary] = useState({
+  const [, setSummary] = useState({
     totalPayable: 0,
     totalPaid: 0,
     outstandingBalance: 0,
   });
 
   // UI state
-  const [vendorDropdownOpen, setVendorDropdownOpen] = useState(false);
-  const [vendorSearchText, setVendorSearchText] = useState("");
   const [showCharts, setShowCharts] = useState(true);
-  const [darkMode, setDarkMode] = useState(() => {
-    return localStorage.getItem("ledger_darkMode") === "true";
-  });
 
   // Toggle dark mode persistence
-  useEffect(() => {
-    localStorage.setItem("ledger_darkMode", String(darkMode));
-  }, [darkMode]);
 
   // Sorting
   const [sortKey, setSortKey] = useState("date");
@@ -101,7 +97,6 @@ function VendorLedger() {
   const [exportScope, setExportScope] = useState("filtered");
 
   // Column visibility
-  const [colDropdownOpen, setColDropdownOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState({
     date: true,
     type: true,
@@ -173,15 +168,6 @@ function VendorLedger() {
   }, [vendorId, loadLedger]);
 
   /* ---------------- Derived and Memoized lists ---------------- */
-
-  // Search filter list matching contacts dropdown search
-  const filteredDropdownContacts = useMemo(() => {
-    const list = vendors.map((v) => ({ id: v._id, name: v.name }));
-    const allOptions = [{ id: "ALL", name: "All Vendors" }, ...list];
-    return allOptions.filter((v) =>
-      v.name.toLowerCase().includes(vendorSearchText.toLowerCase()),
-    );
-  }, [vendors, vendorSearchText]);
 
   // Filtered Ledger list
   const filteredLedger = useMemo(() => {
@@ -358,7 +344,6 @@ function VendorLedger() {
       searchText: "",
     });
     setVendorId("");
-    setVendorSearchText("");
     setGroupBy("none");
     setSortKey("date");
     setSortDirection("desc");
@@ -386,8 +371,8 @@ function VendorLedger() {
   };
 
   const renderSortIcon = (key) => {
-    if (sortKey !== key) return " ↕";
-    return sortDirection === "asc" ? " ▲" : " ▼";
+    const Icon = sortKey !== key ? ArrowUpDown : sortDirection === "asc" ? ArrowUp : ArrowDown;
+    return <Icon className={`ml-1 inline h-3 w-3 align-[-1px] ${sortKey === key ? "" : "opacity-40"}`} />;
   };
 
   // Print Function
@@ -605,412 +590,139 @@ function VendorLedger() {
   // Memoized lists used for prints / normal lookups
   const sortedTransactions = sortedLedger;
 
+  const ALL_COLS = ["vendor", "phone", "payable", "paid", "outstanding"];
+  const SINGLE_COLS = ["date", "type", "details", "work", "debit", "credit", "balance"];
+  const columnLabels = Object.fromEntries(
+    (isAllVendors ? ALL_COLS : SINGLE_COLS)
+      .filter((k) => k in visibleColumns)
+      .map((k) => [k, k.charAt(0).toUpperCase() + k.slice(1)]),
+  );
+  const noRows = sortedLedger.length === 0;
+
   return (
-    <div className={darkMode ? "dark" : ""}>
-      <div className="min-h-screen bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 p-4 sm:p-6 transition-colors duration-200">
-        <div className="bg-white dark:bg-gray-800 max-w-7xl mx-auto rounded-2xl shadow-xl p-4 sm:p-6 space-y-6">
-          {/* Header Row */}
-          <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-800 dark:text-white">
-                Vendor Ledger
-              </h1>
-              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">
-                Accounting entries and dynamic ledger statements
-              </p>
-            </div>
-
-            {/* Actions Bar */}
-            <div className="flex flex-wrap gap-2 items-center">
-              {/* Dark Mode toggle */}
-              <button
-                onClick={() => setDarkMode(!darkMode)}
-                className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm hover:bg-gray-100 dark:hover:bg-gray-700 font-semibold cursor-pointer"
-                title="Toggle Theme"
-              >
-                {darkMode ? "☀️ Light" : "🌙 Dark"}
-              </button>
-
-              {/* Column selector */}
-              <div className="relative">
-                <button
-                  onClick={() => setColDropdownOpen(!colDropdownOpen)}
-                  className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 text-sm font-semibold cursor-pointer"
-                >
-                  Columns ⚙
-                </button>
-                {colDropdownOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setColDropdownOpen(false)}
-                    ></div>
-                    <div className="absolute z-50 right-0 mt-1 w-52 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg p-3 space-y-2 text-gray-800 dark:text-white">
-                      <p className="text-xs font-semibold text-gray-400 border-b pb-1 dark:border-gray-600">
-                        Visible Fields
-                      </p>
-                      <div className="max-h-48 overflow-y-auto space-y-1">
-                        {Object.keys(visibleColumns).map((colKey) => {
-                          const isAllViewCol = [
-                            "vendor",
-                            "phone",
-                            "payable",
-                            "paid",
-                            "outstanding",
-                          ].includes(colKey);
-                          const isSingleViewCol = [
-                            "date",
-                            "type",
-                            "details",
-                            "work",
-                            "debit",
-                            "credit",
-                            "balance",
-                          ].includes(colKey);
-                          if (isAllVendors && !isAllViewCol) return null;
-                          if (!isAllVendors && !isSingleViewCol) return null;
-
-                          return (
-                            <label
-                              key={colKey}
-                              className="flex items-center gap-2 text-xs font-medium cursor-pointer"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={visibleColumns[colKey]}
-                                onChange={() => toggleColumnVisibility(colKey)}
-                                className="rounded text-blue-600 focus:ring-blue-500"
-                              />
-                              <span className="capitalize">{colKey}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Export scope selection */}
-              <select
-                value={exportScope}
-                onChange={(e) => setExportScope(e.target.value)}
-                className="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white rounded-lg px-2 py-2 text-xs font-semibold focus:outline-none"
-              >
-                <option value="filtered">Filtered Rows</option>
-                <option value="page">Current Page Only</option>
-                <option value="entire">Entire Raw Ledger</option>
-              </select>
-
-              {/* Action buttons */}
-              <button
-                onClick={handlePrint}
-                disabled={sortedLedger.length === 0}
-                className="px-3 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                Print 🖨
-              </button>
-
-              <button
-                onClick={() =>
-                  exportLedgerCSV(getExportDataset(), {
-                    visibleColumns,
-                    filters: activeFiltersForExport,
-                    isAllVendors,
-                  })
-                }
-                disabled={sortedLedger.length === 0}
-                className="px-3 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                CSV 📄
-              </button>
-
-              <button
-                onClick={() =>
-                  exportLedgerPDF(getExportDataset(), activeFiltersForExport, {
-                    visibleColumns,
-                    isAllVendors,
-                    groupBy,
-                  })
-                }
-                disabled={sortedLedger.length === 0}
-                className="px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                PDF 📥
-              </button>
-
-              <button
-                onClick={() =>
-                  exportLedgerExcel(
-                    getExportDataset(),
-                    activeFiltersForExport,
-                    { visibleColumns, isAllVendors },
-                  )
-                }
-                disabled={sortedLedger.length === 0}
-                className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-              >
-                Excel 📊
-              </button>
-            </div>
-          </div>
-
-          {/* Quick Dates Shortcuts */}
-          <div className="flex flex-wrap gap-2 text-xs py-1.5 border-b border-gray-100 dark:border-gray-700 items-center">
-            <span className="text-gray-500 dark:text-gray-400 font-semibold mr-1">
-              Quick Dates:
-            </span>
-            {[
-              { key: "today", label: "Today" },
-              { key: "yesterday", label: "Yesterday" },
-              { key: "thisWeek", label: "This Week" },
-              { key: "lastWeek", label: "Last Week" },
-              { key: "thisMonth", label: "This Month" },
-              { key: "lastMonth", label: "Last Month" },
-              { key: "last3Months", label: "Last 3 Months" },
-              { key: "last6Months", label: "Last 6 Months" },
-              { key: "thisFinancialYear", label: "This FY" },
-              { key: "previousFinancialYear", label: "Prev FY" },
-            ].map((item) => (
-              <button
-                key={item.key}
-                onClick={() => handleDateShortcut(item.key)}
-                className="px-2 py-1 bg-gray-100 dark:bg-gray-700 dark:hover:bg-blue-900/50 hover:bg-blue-50 hover:text-blue-600 dark:text-gray-300 dark:hover:text-blue-400 rounded-full border border-gray-200 dark:border-gray-600 transition font-medium cursor-pointer"
-              >
-                {item.label}
-              </button>
-            ))}
-            <button
-              onClick={() =>
-                setFilters((prev) => ({ ...prev, fromDate: "", toDate: "" }))
-              }
-              className="px-2 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-full border border-red-100 transition font-medium cursor-pointer"
+    <div className="page">
+      <PageHeader
+        title="Vendor ledger"
+        description="Debits, payments and running balance per vendor"
+        actions={
+          <>
+            <ColumnsMenu columns={columnLabels} visible={visibleColumns} onToggle={toggleColumnVisibility} />
+            <ExportMenu
+              disabled={noRows}
+              onPDF={() => exportLedgerPDF(getExportDataset(), activeFiltersForExport, { visibleColumns, isAllVendors, groupBy })}
+              onExcel={() => exportLedgerExcel(getExportDataset(), activeFiltersForExport, { visibleColumns, isAllVendors })}
+              onCSV={() => exportLedgerCSV(getExportDataset(), { visibleColumns, filters: activeFiltersForExport, isAllVendors })}
+              onPrint={handlePrint}
             >
-              Clear Dates
-            </button>
-          </div>
-
-          {/* Filters Form Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 gap-4 bg-gray-50 dark:bg-gray-700/30 p-4 rounded-xl border border-gray-200 dark:border-gray-700">
-            {/* Searchable Vendor Dropdown */}
-            <div className="relative">
-              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                Vendor Name
+              <label className="block text-xs text-gray-500 dark:text-gray-400">
+                Export
+                <select value={exportScope} onChange={(e) => setExportScope(e.target.value)} className="input mt-1 py-1 text-xs">
+                  <option value="filtered">Filtered rows</option>
+                  <option value="page">Current page</option>
+                  <option value="entire">Entire ledger</option>
+                </select>
               </label>
-              <div
-                onClick={() => setVendorDropdownOpen(!vendorDropdownOpen)}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-xs cursor-pointer flex justify-between items-center select-none"
-              >
-                <span className="truncate">
-                  {vendorId === "ALL"
-                    ? "All Vendors"
-                    : vendors.find((v) => v._id === vendorId)?.name ||
-                      "Select Vendor"}
-                </span>
-                <span className="text-gray-400 text-xs">▼</span>
-              </div>
+            </ExportMenu>
+          </>
+        }
+      />
 
-              {vendorDropdownOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setVendorDropdownOpen(false)}
-                  ></div>
-                  <div className="absolute z-50 mt-1 w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg p-2 space-y-2 max-w-xs text-gray-800 dark:text-white">
-                    <input
-                      type="text"
-                      placeholder="Search vendor..."
-                      value={vendorSearchText}
-                      onChange={(e) => setVendorSearchText(e.target.value)}
-                      className="w-full px-2 py-1.5 text-xs border border-gray-300 dark:border-gray-600 dark:bg-gray-700 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-                    />
-                    <div className="max-h-40 overflow-y-auto divide-y dark:divide-gray-700">
-                      <div
-                        onClick={() => {
-                          setVendorId("ALL");
-                          setVendorDropdownOpen(false);
-                          setVendorSearchText("");
-                        }}
-                        className="px-2 py-1.5 text-xs hover:bg-blue-50 dark:hover:bg-blue-900/50 cursor-pointer"
-                      >
-                        All Vendors
-                      </div>
-                      {filteredDropdownContacts.map((v) => (
-                        <div
-                          key={v.id}
-                          onClick={() => {
-                            if (v.id) {
-                              setVendorId(v.id);
-                              setVendorDropdownOpen(false);
-                              setVendorSearchText("");
-                            }
-                          }}
-                          className="px-2 py-1.5 text-xs hover:bg-blue-50 dark:hover:bg-blue-900/50 cursor-pointer truncate"
-                        >
-                          {v.name}
-                        </div>
-                      ))}
-                      {filteredDropdownContacts.length === 0 && (
-                        <div className="px-2 py-1.5 text-xs text-gray-400">
-                          No options found
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
+      <div className="card card-body space-y-4">
+        <DateShortcuts
+          onSelect={handleDateShortcut}
+          onClear={() => setFilters((prev) => ({ ...prev, fromDate: "", toDate: "" }))}
+          hasDates={!!(filters.fromDate || filters.toDate)}
+          shortcuts={[
+            ["thisMonth", "This month"],
+            ["lastMonth", "Last month"],
+            ["last3Months", "Last 3 months"],
+            ["last6Months", "Last 6 months"],
+            ["thisFinancialYear", "This FY"],
+            ["previousFinancialYear", "Previous FY"],
+          ]}
+        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <SearchableDropdown
+            label="Vendor"
+            options={[{ value: "ALL", label: "All vendors" }, ...vendors.map((v) => ({ value: v._id, label: v.name }))]}
+            value={vendorId}
+            onChange={setVendorId}
+            placeholder="Choose a vendor"
+          />
+          <Field label="From">
+            <input type="date" value={filters.fromDate} onChange={(e) => setFilters((p) => ({ ...p, fromDate: e.target.value }))} className="input" />
+          </Field>
+          <Field label="To">
+            <input type="date" value={filters.toDate} onChange={(e) => setFilters((p) => ({ ...p, toDate: e.target.value }))} className="input" />
+          </Field>
+          <Field label="Entry type">
+            <select
+              value={filters.entryType}
+              onChange={(e) => setFilters((p) => ({ ...p, entryType: e.target.value }))}
+              disabled={isAllVendors}
+              className="input"
+            >
+              <option value="ALL">All entries</option>
+              <option value="DEBIT">Debits</option>
+              <option value="CREDIT">Payments</option>
+            </select>
+          </Field>
+          <Field label="Group by">
+            <select value={groupBy} onChange={(e) => setGroupBy(e.target.value)} disabled={isAllVendors} className="input">
+              <option value="none">No grouping</option>
+              <option value="date">Date</option>
+              <option value="work">Work / tender</option>
+              <option value="type">Entry type</option>
+            </select>
+          </Field>
+          <Field label="Search">
+            <input
+              type="search"
+              placeholder="Details, work…"
+              value={filters.searchText}
+              onChange={(e) => setFilters((p) => ({ ...p, searchText: e.target.value }))}
+              className="input"
+            />
+          </Field>
+        </div>
+        <FilterChips chips={activeChips} onRemove={handleRemoveChip} onClearAll={handleClearFilters} />
+      </div>
 
-            {/* From Date */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                From Date
-              </label>
-              <input
-                type="date"
-                value={filters.fromDate}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, fromDate: e.target.value }))
-                }
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-xs focus:outline-none dark:text-white"
-              />
-            </div>
+      {vendorId && !loading && (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <StatCard label="Total payable" value={<Amount value={richSummary.totalPayable} />} hint={`${richSummary.totalLedgerEntries} entries`} />
+          <StatCard label="Total paid" value={<Amount value={richSummary.totalPaid} />} tone="green" />
+          <StatCard label="Outstanding" value={<Amount value={richSummary.outstandingBalance} />} tone="red" />
+          <StatCard
+            label="Advance available"
+            value={<Amount value={richSummary.availableCredit} />}
+            tone="blue"
+            hint={isAllVendors ? `${richSummary.uniqueVendors} vendors` : undefined}
+          />
+        </div>
+      )}
 
-            {/* To Date */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                To Date
-              </label>
-              <input
-                type="date"
-                value={filters.toDate}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, toDate: e.target.value }))
-                }
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-xs focus:outline-none dark:text-white"
-              />
-            </div>
-
-            {/* Entry Type */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                Entry Type
-              </label>
-              <select
-                value={filters.entryType}
-                onChange={(e) =>
-                  setFilters((prev) => ({ ...prev, entryType: e.target.value }))
-                }
-                disabled={isAllVendors}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-xs focus:outline-none dark:text-white disabled:opacity-50"
-              >
-                <option value="ALL">All Entries</option>
-                <option value="DEBIT">Debit (Expenses)</option>
-                <option value="CREDIT">Credit (Payments)</option>
-              </select>
-            </div>
-
-            {/* Grouping Selector */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                Group Ledger By
-              </label>
-              <select
-                value={groupBy}
-                onChange={(e) => setGroupBy(e.target.value)}
-                disabled={isAllVendors}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-xs focus:outline-none dark:text-white disabled:opacity-50"
-              >
-                <option value="none">No Grouping</option>
-                <option value="date">Date</option>
-                <option value="work">Work / Tender</option>
-                <option value="type">Entry Type</option>
-              </select>
-            </div>
-
-            {/* Search filter text */}
-            <div className="flex flex-col justify-end">
-              <label className="block text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
-                Search text
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Search ledger details..."
-                  value={filters.searchText}
-                  onChange={(e) =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      searchText: e.target.value,
-                    }))
-                  }
-                  className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-xs focus:outline-none dark:text-white"
-                />
-                <button
-                  onClick={loadLedger}
-                  className="bg-blue-600 text-white rounded-lg px-3 py-2 hover:bg-blue-700 text-xs font-medium cursor-pointer"
-                >
-                  Apply
-                </button>
-                <button
-                  onClick={handleClearFilters}
-                  className="bg-gray-200 text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-300 text-xs font-medium cursor-pointer"
-                >
-                  Clear
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Active chips row */}
-          {activeChips.length > 0 && (
-            <div className="flex flex-wrap gap-2 text-xs py-1 items-center">
-              <span className="text-gray-500 font-semibold">
-                Active Filters:
-              </span>
-              {activeChips.map((chip) => (
-                <span
-                  key={chip.key}
-                  className="flex items-center gap-1 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded border border-blue-100 dark:border-blue-800 font-medium"
-                >
-                  {chip.label}
-                  <button
-                    onClick={() => handleRemoveChip(chip.key)}
-                    className="hover:text-red-500 font-bold ml-1 cursor-pointer"
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-              <button
-                onClick={handleClearFilters}
-                className="text-blue-600 dark:text-blue-400 hover:underline font-semibold ml-1 cursor-pointer"
-              >
-                Reset All
-              </button>
-            </div>
-          )}
-
+      <div className="space-y-6">
           {/* Toggle show/hide charts */}
           {vendorId && (
-            <div className="flex justify-between items-center border-t border-gray-100 dark:border-gray-700 pt-2 select-none">
+            <div className="flex justify-between items-center border-t border-gray-100 dark:border-gray-800 pt-2 select-none">
               <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                Analytical Dashboard Visualizations
+                Charts
               </span>
               <button
                 onClick={() => setShowCharts(!showCharts)}
-                className="text-blue-600 dark:text-blue-400 text-xs font-bold hover:underline cursor-pointer"
+                className="text-blue-600 dark:text-blue-400 text-xs font-bold hover:underline"
               >
-                {showCharts ? "Hide Charts ▲" : "Show Charts ▼"}
+                {showCharts ? "Hide charts" : "Show charts"}
               </button>
             </div>
           )}
 
           {/* Recharts Graphical Dashboards */}
           {vendorId && showCharts && !loading && filteredLedger.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 bg-gray-50 dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 bg-gray-50 dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800">
               {/* Chart 1: Pie Debit vs Credit */}
-              <div className="bg-white dark:bg-gray-700 p-3 rounded-lg border border-gray-100 dark:border-gray-600 h-64 flex flex-col justify-between">
+              <div className="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-100 dark:border-gray-700 h-64 flex flex-col justify-between">
                 <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
                   Debit vs Credit Allocation
                 </p>
@@ -1042,7 +754,7 @@ function VendorLedger() {
               </div>
 
               {/* Chart 2: Top 10 Vendors (if All Vendors) OR Monthly Spend (if Single Vendor) */}
-              <div className="bg-white dark:bg-gray-700 p-3 rounded-lg border border-gray-100 dark:border-gray-600 h-64 flex flex-col justify-between">
+              <div className="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-100 dark:border-gray-700 h-64 flex flex-col justify-between">
                 <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
                   {isAllVendors
                     ? "Top 10 Vendors by Payable"
@@ -1110,7 +822,7 @@ function VendorLedger() {
 
               {/* Chart 3: Outstanding Trend (Single Vendor Only) */}
               {!isAllVendors && (
-                <div className="bg-white dark:bg-gray-700 p-3 rounded-lg border border-gray-100 dark:border-gray-600 h-64 col-span-1 md:col-span-2 flex flex-col justify-between">
+                <div className="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-100 dark:border-gray-700 h-64 col-span-1 md:col-span-2 flex flex-col justify-between">
                   <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-1">
                     Running Balance Trend
                   </p>
@@ -1140,7 +852,7 @@ function VendorLedger() {
 
               {/* Empty placeholder space to balance layout if isAllVendors */}
               {isAllVendors && (
-                <div className="bg-white dark:bg-gray-700 p-3 rounded-lg border border-gray-100 dark:border-gray-600 h-64 col-span-1 md:col-span-2 flex flex-col justify-center items-center text-gray-400">
+                <div className="bg-white dark:bg-gray-800 p-3 rounded-lg border border-gray-100 dark:border-gray-700 h-64 col-span-1 md:col-span-2 flex flex-col justify-center items-center text-gray-400">
                   <p className="text-sm font-semibold">
                     Overall Ledger Breakdown
                   </p>
@@ -1153,141 +865,24 @@ function VendorLedger() {
             </div>
           )}
 
-          {/* Ledger Rich Summary Dashboard */}
-          {vendorId && !loading && (
-            <div className="flex overflow-x-auto pb-2 gap-4 snap-x md:grid md:grid-cols-4 lg:grid-cols-5 md:gap-4 select-none">
-              {/* Total Payable */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-red-50 to-rose-50 dark:from-red-950/20 dark:to-rose-950/20 border border-red-100 dark:border-red-900/30 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-red-600 dark:text-red-400 font-semibold uppercase tracking-wider">
-                  Total Payable (Debit)
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-red-900 dark:text-red-200 truncate">
-                  {formatCurrency(richSummary.totalPayable)}
-                </h3>
-              </div>
-              {/* Total Paid */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-950/20 dark:to-emerald-950/20 border border-green-100 dark:border-green-900/30 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-green-600 dark:text-green-400 font-semibold uppercase tracking-wider">
-                  Total Paid (Credit)
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-green-900 dark:text-green-200 truncate">
-                  {formatCurrency(richSummary.totalPaid)}
-                </h3>
-              </div>
-              {/* Outstanding Balance */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-yellow-50 to-amber-50 dark:from-yellow-950/20 dark:to-amber-950/20 border border-yellow-100 dark:border-yellow-900/30 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-yellow-600 dark:text-yellow-400 font-semibold uppercase tracking-wider">
-                  Outstanding Balance
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-yellow-900 dark:text-yellow-200 truncate">
-                  {formatCurrency(richSummary.outstandingBalance)}
-                </h3>
-              </div>
-              {/* Available Credit */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-blue-50 to-cyan-50 dark:from-blue-950/20 dark:to-cyan-950/20 border border-blue-100 dark:border-blue-900/30 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-blue-600 dark:text-blue-400 font-semibold uppercase tracking-wider">
-                  Available Credit
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-blue-900 dark:text-blue-200 truncate">
-                  {formatCurrency(richSummary.availableCredit)}
-                </h3>
-              </div>
-              {/* Net Balance */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-purple-50 to-indigo-50 dark:from-purple-950/20 dark:to-indigo-950/20 border border-purple-100 dark:border-purple-900/30 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold uppercase tracking-wider">
-                  Net Balance
-                </p>
-                <h3
-                  className={`text-xl font-bold mt-1 truncate ${richSummary.netBalance > 0 ? "text-red-600 dark:text-red-400" : "text-green-600 dark:text-green-400"}`}
-                >
-                  {formatCurrency(Math.abs(richSummary.netBalance))}
-                  <span className="text-xs font-normal ml-1">
-                    {richSummary.netBalance > 0 ? "(Payable)" : "(Credit)"}
-                  </span>
-                </h3>
-              </div>
-              {/* Average Transaction */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-gray-50 to-zinc-50 dark:from-gray-800 dark:to-zinc-800 border border-gray-200 dark:border-gray-700 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-gray-500 dark:text-gray-400 font-semibold uppercase tracking-wider">
-                  Avg Transaction Value
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-gray-800 dark:text-gray-200 truncate">
-                  {formatCurrency(richSummary.averageValue)}
-                </h3>
-              </div>
-              {/* Largest Debit */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-rose-50 to-red-50 dark:from-rose-950/10 dark:to-red-950/10 border border-rose-100 dark:border-rose-900/20 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold uppercase tracking-wider">
-                  Largest Expense (Debit)
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-rose-900 dark:text-rose-200 truncate">
-                  {formatCurrency(richSummary.largestDebit)}
-                </h3>
-              </div>
-              {/* Largest Credit */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-teal-50 to-green-50 dark:from-teal-950/10 dark:to-green-950/10 border border-teal-100 dark:border-teal-900/20 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-teal-600 dark:text-teal-400 font-semibold uppercase tracking-wider">
-                  Largest Payment (Credit)
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-teal-900 dark:text-teal-200 truncate">
-                  {formatCurrency(richSummary.largestCredit)}
-                </h3>
-              </div>
-              {/* Unique Contacts */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-purple-50 to-pink-50 dark:from-purple-950/10 dark:to-pink-950/10 border border-purple-100 dark:border-purple-900/20 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold uppercase tracking-wider">
-                  Unique Vendors
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-purple-900 dark:text-purple-200">
-                  {richSummary.uniqueVendors}
-                </h3>
-              </div>
-              {/* Total Entries */}
-              <div className="min-w-[150px] flex-shrink-0 bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-indigo-950/10 dark:to-blue-950/10 border border-indigo-100 dark:border-indigo-900/20 rounded-xl p-3 shadow-sm snap-start">
-                <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold uppercase tracking-wider">
-                  Total Ledger Entries
-                </p>
-                <h3 className="text-xl font-bold mt-1 text-indigo-900 dark:text-indigo-200">
-                  {richSummary.totalLedgerEntries}
-                </h3>
-              </div>
-            </div>
-          )}
-
-          {/* Skeleton Load State */}
+          {/* Loading */}
           {loading && (
-            <div className="space-y-4 animate-pulse">
-              {[...Array(5)].map((_, i) => (
-                <div
-                  key={i}
-                  className="bg-gray-50 dark:bg-gray-700/50 p-4 rounded-xl border border-gray-200 dark:border-gray-700"
-                >
-                  <div className="h-4 bg-gray-300 dark:bg-gray-600 rounded w-1/3 mb-3"></div>
-                  <div className="h-3 bg-gray-200 dark:bg-gray-500 rounded w-1/2 mb-2"></div>
-                  <div className="h-3 bg-gray-200 dark:bg-gray-500 rounded w-1/4"></div>
-                </div>
-              ))}
+            <div className="card">
+              <TableSkeleton rows={6} />
             </div>
           )}
 
-          {/* No vendor selected state */}
+          {/* No vendor selected */}
           {!loading && !vendorId && (
-            <div className="text-center py-16 text-gray-400 border border-dashed rounded-2xl p-6 bg-gray-50 dark:bg-gray-800/50 dark:border-gray-700">
-              <span className="text-3xl">🗂</span>
-              <p className="mt-2 text-sm font-semibold">
-                Please select a vendor or contact to load accounting ledger
-                records.
-              </p>
+            <div className="card">
+              <EmptyState icon={BookOpen} title="Choose a vendor" description="Pick a vendor above, or “All vendors” for a summary of everyone." />
             </div>
           )}
 
-          {/* No entries matched state */}
+          {/* Nothing matches */}
           {!loading && vendorId && sortedTransactions.length === 0 && (
-            <div className="text-center py-16 text-gray-400 border border-dashed rounded-2xl p-6 bg-gray-50 dark:bg-gray-800/50 dark:border-gray-700">
-              <span className="text-3xl">🔍</span>
-              <p className="mt-2 text-sm font-semibold">
-                No transactions match your filtered settings.
-              </p>
+            <div className="card">
+              <EmptyState icon={BarChart3} title="No entries match these filters" description="Change the dates or filters." />
             </div>
           )}
 
@@ -1296,24 +891,24 @@ function VendorLedger() {
             <>
               {/* Desktop Table View */}
               {isAllVendors ? (
-                <div className="overflow-x-auto hidden sm:block border rounded-xl overflow-hidden shadow-sm dark:border-gray-700">
-                  <table className="w-full text-sm border-collapse sticky-header text-left">
-                    <thead className="bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 select-none">
+                <div className="card hidden overflow-x-auto sm:block">
+                  <table className="table">
+                    <thead>
                       <tr>
                         {visibleColumns.vendor && (
                           <th
-                            className="p-3 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none"
                             onClick={() => handleSort("vendor")}
                           >
                             Vendor{renderSortIcon("vendor")}
                           </th>
                         )}
                         {visibleColumns.phone && (
-                          <th className="p-3 font-semibold">Phone</th>
+                          <th>Phone</th>
                         )}
                         {visibleColumns.payable && (
                           <th
-                            className="p-3 text-right cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none text-right"
                             onClick={() => handleSort("payable")}
                           >
                             Payable{renderSortIcon("payable")}
@@ -1321,7 +916,7 @@ function VendorLedger() {
                         )}
                         {visibleColumns.paid && (
                           <th
-                            className="p-3 text-right cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none text-right"
                             onClick={() => handleSort("paid")}
                           >
                             Paid{renderSortIcon("paid")}
@@ -1329,7 +924,7 @@ function VendorLedger() {
                         )}
                         {visibleColumns.outstanding && (
                           <th
-                            className="p-3 text-right cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none text-right"
                             onClick={() => handleSort("outstanding")}
                           >
                             Outstanding{renderSortIcon("outstanding")}
@@ -1337,7 +932,7 @@ function VendorLedger() {
                         )}
                         {visibleColumns.credit && (
                           <th
-                            className="p-3 text-right cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none text-right"
                             onClick={() => handleSort("credit")}
                           >
                             Credit{renderSortIcon("credit")}
@@ -1350,7 +945,7 @@ function VendorLedger() {
                       {paginatedLedger.map((v) => (
                         <tr
                           key={v.vendorId}
-                          className="hover:bg-gray-50/50 dark:hover:bg-gray-700/50 bg-white dark:bg-gray-800 transition"
+                          className="hover:bg-gray-50/50 dark:hover:bg-gray-700/50 bg-white dark:bg-gray-900 transition"
                         >
                           {visibleColumns.vendor && (
                             <td className="p-3 font-medium text-gray-900 dark:text-white truncate max-w-xs">
@@ -1386,7 +981,7 @@ function VendorLedger() {
                       ))}
                     </tbody>
 
-                    <tfoot className="bg-gray-50 dark:bg-gray-700/50 border-t dark:border-gray-700 font-bold sticky-footer">
+                    <tfoot className="bg-gray-50 dark:bg-gray-800/50 border-t dark:border-gray-800 font-bold sticky-footer">
                       <tr>
                         <td
                           className="p-3 text-gray-500 dark:text-gray-400"
@@ -1423,27 +1018,27 @@ function VendorLedger() {
                   </table>
                 </div>
               ) : (
-                <div className="overflow-x-auto hidden md:block border rounded-xl overflow-hidden shadow-sm dark:border-gray-700">
-                  <table className="w-full text-sm border-collapse sticky-header text-left">
-                    <thead className="bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 select-none">
+                <div className="card hidden overflow-x-auto md:block">
+                  <table className="table">
+                    <thead>
                       <tr>
                         {visibleColumns.date && (
                           <th
-                            className="p-3 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none"
                             onClick={() => handleSort("date")}
                           >
                             Date{renderSortIcon("date")}
                           </th>
                         )}
                         {visibleColumns.type && (
-                          <th className="p-3 font-semibold">Type</th>
+                          <th>Type</th>
                         )}
                         {visibleColumns.details && (
-                          <th className="p-3 font-semibold">Description</th>
+                          <th>Description</th>
                         )}
                         {visibleColumns.work && (
                           <th
-                            className="p-3 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none"
                             onClick={() => handleSort("workName")}
                           >
                             Work{renderSortIcon("workName")}
@@ -1451,7 +1046,7 @@ function VendorLedger() {
                         )}
                         {visibleColumns.debit && (
                           <th
-                            className="p-3 text-right cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none text-right"
                             onClick={() => handleSort("debit")}
                           >
                             Debit{renderSortIcon("debit")}
@@ -1459,7 +1054,7 @@ function VendorLedger() {
                         )}
                         {visibleColumns.credit && (
                           <th
-                            className="p-3 text-right cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none text-right"
                             onClick={() => handleSort("credit")}
                           >
                             Credit{renderSortIcon("credit")}
@@ -1467,7 +1062,7 @@ function VendorLedger() {
                         )}
                         {visibleColumns.balance && (
                           <th
-                            className="p-3 text-right cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-600 font-semibold"
+                            className="cursor-pointer select-none text-right"
                             onClick={() => handleSort("balance")}
                           >
                             Balance{renderSortIcon("balance")}
@@ -1480,7 +1075,7 @@ function VendorLedger() {
                       {groupBy !== "none"
                         ? groupedLedgerList.map((group, groupIdx) => (
                             <React.Fragment key={groupIdx}>
-                              <tr className="bg-blue-50/70 dark:bg-blue-900/30 font-bold border-t dark:border-gray-700">
+                              <tr className="bg-blue-50/70 dark:bg-blue-900/30 font-bold border-t dark:border-gray-800">
                                 <td
                                   colSpan={
                                     Object.values(visibleColumns).filter(
@@ -1495,7 +1090,7 @@ function VendorLedger() {
                               {group.entries.map((l, idx) => (
                                 <tr
                                   key={idx}
-                                  className="hover:bg-gray-50/50 dark:hover:bg-gray-700/50 bg-white dark:bg-gray-800 transition align-top"
+                                  className="hover:bg-gray-50/50 dark:hover:bg-gray-700/50 bg-white dark:bg-gray-900 transition align-top"
                                 >
                                   {visibleColumns.date && (
                                     <td className="p-3 whitespace-nowrap text-gray-500 dark:text-gray-400">
@@ -1532,7 +1127,7 @@ function VendorLedger() {
                                                 )}
                                               </p>
                                               {l.items.length > 1 && (
-                                                <div className="absolute left-0 mt-2 hidden group-hover:block bg-white dark:bg-gray-700 border dark:border-gray-600 shadow-xl rounded-lg p-3 z-30 w-64 text-gray-800 dark:text-white">
+                                                <div className="absolute left-0 mt-2 hidden group-hover:block bg-white dark:bg-gray-800 border dark:border-gray-700 shadow-xl rounded-lg p-3 z-30 w-64 text-gray-800 dark:text-white">
                                                   <p className="text-[10px] font-bold text-gray-400 mb-1 border-b pb-0.5">
                                                     Visible Items
                                                   </p>
@@ -1582,7 +1177,7 @@ function VendorLedger() {
                                   )}
                                 </tr>
                               ))}
-                              <tr className="bg-gray-50 dark:bg-gray-700/30 font-semibold border-t dark:border-gray-700 text-xs">
+                              <tr className="bg-gray-50 dark:bg-gray-800/30 font-semibold border-t dark:border-gray-800 text-xs">
                                 <td
                                   className="p-2.5"
                                   colSpan={
@@ -1612,7 +1207,7 @@ function VendorLedger() {
                         : paginatedLedger.map((l, idx) => (
                             <tr
                               key={idx}
-                              className="hover:bg-gray-50/50 dark:hover:bg-gray-700/50 bg-white dark:bg-gray-800 transition align-top"
+                              className="hover:bg-gray-50/50 dark:hover:bg-gray-700/50 bg-white dark:bg-gray-900 transition align-top"
                             >
                               {visibleColumns.date && (
                                 <td className="p-3 whitespace-nowrap text-gray-500 dark:text-gray-400">
@@ -1649,7 +1244,7 @@ function VendorLedger() {
                                             )}
                                           </p>
                                           {l.items.length > 1 && (
-                                            <div className="absolute left-0 mt-2 hidden group-hover:block bg-white dark:bg-gray-700 border dark:border-gray-600 shadow-xl rounded-lg p-3 z-30 w-64 text-gray-800 dark:text-white">
+                                            <div className="absolute left-0 mt-2 hidden group-hover:block bg-white dark:bg-gray-800 border dark:border-gray-700 shadow-xl rounded-lg p-3 z-30 w-64 text-gray-800 dark:text-white">
                                               <p className="text-[10px] font-bold text-gray-400 mb-1 border-b pb-0.5">
                                                 Visible Items
                                               </p>
@@ -1698,7 +1293,7 @@ function VendorLedger() {
                           ))}
                     </tbody>
 
-                    <tfoot className="bg-gray-50 dark:bg-gray-700/50 border-t dark:border-gray-700 font-bold sticky-footer">
+                    <tfoot className="bg-gray-50 dark:bg-gray-800/50 border-t dark:border-gray-800 font-bold sticky-footer">
                       <tr>
                         <td
                           className="p-3 text-gray-500 dark:text-gray-400"
@@ -1739,9 +1334,9 @@ function VendorLedger() {
                   ? paginatedLedger.map((v) => (
                       <div
                         key={v.vendorId}
-                        className="bg-white dark:bg-gray-800 border dark:border-gray-700 rounded-2xl p-4 shadow-sm space-y-2"
+                        className="bg-white dark:bg-gray-900 border dark:border-gray-800 rounded-xl p-4 shadow-sm space-y-2"
                       >
-                        <div className="flex justify-between items-center border-b pb-2 dark:border-gray-700">
+                        <div className="flex justify-between items-center border-b pb-2 dark:border-gray-800">
                           <span className="font-semibold text-gray-900 dark:text-white">
                             {v.vendorName}
                           </span>
@@ -1780,9 +1375,9 @@ function VendorLedger() {
                   : paginatedLedger.map((l, idx) => (
                       <div
                         key={idx}
-                        className="bg-white dark:bg-gray-800 border dark:border-gray-700 rounded-2xl p-4 shadow-sm space-y-3"
+                        className="bg-white dark:bg-gray-900 border dark:border-gray-800 rounded-xl p-4 shadow-sm space-y-3"
                       >
-                        <div className="flex justify-between text-xs text-gray-500 border-b pb-2 dark:border-gray-700">
+                        <div className="flex justify-between text-xs text-gray-500 border-b pb-2 dark:border-gray-800">
                           <span>{formatDate(l.date)}</span>
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold ${l.type === "DEBIT" ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}
@@ -1816,7 +1411,7 @@ function VendorLedger() {
                           </p>
                         )}
 
-                        <div className="flex justify-between text-xs pt-2 border-t dark:border-gray-700">
+                        <div className="flex justify-between text-xs pt-2 border-t dark:border-gray-800">
                           <span className="text-red-600">
                             {l.debit ? `Debit: ${formatCurrency(l.debit)}` : ""}
                           </span>
@@ -1832,7 +1427,7 @@ function VendorLedger() {
 
               {/* Pagination Controls */}
               {totalPages > 1 && (
-                <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-4 border-t border-gray-100 dark:border-gray-700 select-none">
+                <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-4 border-t border-gray-100 dark:border-gray-800 select-none">
                   <div className="flex items-center gap-2 text-xs font-semibold text-gray-500">
                     <span>Limit:</span>
                     <select
@@ -1841,7 +1436,7 @@ function VendorLedger() {
                         setLimit(e.target.value);
                         setPage(1);
                       }}
-                      className="border border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white px-2 py-1 rounded focus:outline-none"
+                      className="border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white px-2 py-1 rounded focus:outline-none"
                     >
                       <option value="25">25</option>
                       <option value="50">50</option>
@@ -1858,25 +1453,24 @@ function VendorLedger() {
                     <button
                       onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
                       disabled={page === 1}
-                      className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 cursor-pointer"
+                      className="px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
                     >
-                      ◀ Previous
+                      Previous
                     </button>
                     <button
                       onClick={() =>
                         setPage((prev) => Math.min(prev + 1, totalPages))
                       }
                       disabled={page === totalPages}
-                      className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 cursor-pointer"
+                      className="px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-xs font-semibold hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50"
                     >
-                      Next ▶
+                      Next
                     </button>
                   </div>
                 </div>
               )}
             </>
           )}
-        </div>
       </div>
     </div>
   );

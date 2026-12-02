@@ -87,9 +87,12 @@ export const formatCompactCurrency = (amount) => {
 };
 
 // Format date
+// Same format as the screens (utils/format.js): "05 Jan 2026"
 export const formatDate = (dateStr) => {
   if (!dateStr) return "—";
-  return new Date(dateStr).toLocaleDateString("en-IN");
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 };
 
 // Generate filename for reports based on active filters

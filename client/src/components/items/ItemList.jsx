@@ -1,142 +1,118 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { Package, Plus } from "lucide-react";
+import toast from "react-hot-toast";
 import axiosInstance from "../../apis/axiosInstance";
+import { Amount, EmptyState, PageHeader, TableSkeleton } from "../ui";
+import ListToolbar from "../ListToolbar";
+import RowActions from "../RowActions";
 
 function ItemList() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     axiosInstance
       .get("/item")
-      .then(res => setItems(res.data))
+      .then((res) => setItems(res.data))
+      .catch(() => toast.error("Failed to load items"))
       .finally(() => setLoading(false));
   }, []);
 
-  const deleteItem = async (id) => {
-    if (!window.confirm("Remove this item?")) return;
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((i) => [i.itemName, i.itemCode, i.unit].some((v) => v?.toLowerCase().includes(q)));
+  }, [items, search]);
 
-    await axiosInstance.delete(`/item/${id}`);
-    setItems(prev => prev.filter(i => i._id !== id));
+  const deleteItem = async (id) => {
+    if (!window.confirm("Delete this item?")) return;
+    try {
+      await axiosInstance.delete(`/item/${id}`);
+      setItems((prev) => prev.filter((i) => i._id !== id));
+      toast.success("Item deleted");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to delete item");
+    }
   };
 
+  const addButton = (
+    <Link to="/items/new" className="btn btn-primary">
+      <Plus className="h-4 w-4" /> Add item
+    </Link>
+  );
+
   return (
-    <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
-      <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
+    <div className="page">
+      <PageHeader title="Items" description="Materials and services with default price and tax" actions={addButton} />
 
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
-          <h1 className="text-xl sm:text-2xl font-semibold">Items</h1>
+      <div className="card overflow-hidden">
+        <ListToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Search name, code, unit…"
+          count={loading ? undefined : filtered.length}
+        />
 
-          <Link
-            to="/items/new"
-            className="w-full sm:w-auto text-center px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            + Add Item
-          </Link>
-        </div>
-
-        {/* Loading Skeleton */}
         {loading ? (
-          <div className="space-y-4 animate-pulse">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-gray-50 p-4 rounded-xl border">
-                <div className="h-4 bg-gray-300 rounded w-1/3 mb-3"></div>
-                <div className="h-3 bg-gray-200 rounded w-1/2 mb-2"></div>
-                <div className="h-3 bg-gray-200 rounded w-1/4"></div>
-              </div>
-            ))}
-          </div>
-        ) : items.length === 0 ? (
-          <p className="text-gray-500">No items found</p>
+          <TableSkeleton />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={Package}
+            title={items.length ? "No matching items" : "No items yet"}
+            description={items.length ? "Try a different search." : "Add items to pick them quickly in debits."}
+            action={items.length ? null : addButton}
+          />
         ) : (
           <>
-            {/* 📱 Mobile Card View */}
-            <div className="space-y-4 sm:hidden">
-              {items.map(item => (
-                <div
-                  key={item._id}
-                  className="border rounded-xl p-4 shadow-sm bg-gray-50"
-                >
-                  <h2 className="font-semibold wrap-break-word">
-                    {item.itemName}
-                  </h2>
-
-
-                  <p className="text-sm text-gray-800 mt-1">
-                    ₹ {item.price}
-                  </p>
-
-                  <div className="flex flex-wrap gap-4 mt-3 text-sm">
-                    <Link
-                      to={`/items/${item._id}`}
-                      className="text-blue-600"
-                    >
-                      View
-                    </Link>
-
-                    <Link
-                      to={`/items/${item._id}/edit`}
-                      className="text-green-600"
-                    >
-                      Edit
-                    </Link>
-
-                    <button
-                      onClick={() => deleteItem(item._id)}
-                      className="text-red-600"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
+            {/* Phone */}
+            <ul className="divide-y divide-gray-100 sm:hidden dark:divide-gray-800">
+              {filtered.map((item) => (
+                <li key={item._id} className="flex items-center justify-between gap-3 p-4">
+                  <Link to={`/items/${item._id}`} className="min-w-0">
+                    <p className="truncate font-medium text-gray-900 dark:text-gray-100">{item.itemName}</p>
+                    <p className="muted mt-0.5 text-xs">
+                      <Amount value={item.price} /> / {item.unit} · {item.taxPercentage ?? 0}% tax
+                    </p>
+                  </Link>
+                  <RowActions editTo={`/items/${item._id}/edit`} onDelete={() => deleteItem(item._id)} />
+                </li>
               ))}
-            </div>
+            </ul>
 
-            {/* 🖥 Desktop Table View */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50">
+            {/* Desktop */}
+            <div className="table-wrap hidden sm:block">
+              <table className="table">
+                <thead>
                   <tr>
-                    <th className="p-3 text-left">Name</th>
-                    <th className="p-3 text-center">Price</th>
-                    <th className="p-3 text-center">Actions</th>
+                    <th>Item</th>
+                    <th>Unit</th>
+                    <th className="num">Price</th>
+                    <th className="num">Tax</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
-
                 <tbody>
-                  {items.map(item => (
-                    <tr key={item._id} className="border-t">
-                      <td className="p-3 wrap-break-word">
-                        {item.itemName}
-                      </td>
-
-
-                      <td className="p-3 text-center">
-                        ₹ {item.price}
-                      </td>
-
-                      <td className="p-3 flex justify-center gap-4">
-                        <Link
-                          to={`/items/${item._id}`}
-                          className="text-blue-600"
-                        >
-                          View
+                  {filtered.map((item) => (
+                    <tr key={item._id}>
+                      <td>
+                        <Link to={`/items/${item._id}`} className="font-medium text-gray-900 hover:text-blue-600 dark:text-gray-100">
+                          {item.itemName}
                         </Link>
-
-                        <Link
-                          to={`/items/${item._id}/edit`}
-                          className="text-green-600"
-                        >
-                          Edit
-                        </Link>
-
-                        <button
-                          onClick={() => deleteItem(item._id)}
-                          className="text-red-600"
-                        >
-                          Delete
-                        </button>
+                        {item.itemCode && <p className="muted mt-0.5 text-xs">{item.itemCode}</p>}
+                      </td>
+                      <td>{item.unit}</td>
+                      <td className="num font-medium">
+                        <Amount value={item.price} />
+                      </td>
+                      <td className="num">{item.taxPercentage ?? 0}%</td>
+                      <td>
+                        <RowActions
+                          viewTo={`/items/${item._id}`}
+                          editTo={`/items/${item._id}/edit`}
+                          onDelete={() => deleteItem(item._id)}
+                        />
                       </td>
                     </tr>
                   ))}

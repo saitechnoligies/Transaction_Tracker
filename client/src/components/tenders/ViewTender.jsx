@@ -1,192 +1,113 @@
-const InfoCard = ({ label, value }) => (
-  <div className="bg-gray-50 p-4 rounded-lg">
-    <p className="text-sm text-gray-500">{label}</p>
-    <p className="font-medium wrap-break-word">{value || "-"}</p>
-  </div>
-);
-
 import { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { CheckCircle2, Pencil, RotateCcw } from "lucide-react";
+import toast from "react-hot-toast";
 import axiosInstance from "../../apis/axiosInstance";
-import { formatAmount } from "../../utils/money";
+import { Amount, Card, DetailSkeleton, InfoGrid, InfoItem, PageHeader, StatusBadge } from "../ui";
+import { formatDate } from "../../utils/format";
+
+const money = (v) => (v === undefined || v === null || v === "" ? null : <Amount value={v} />);
 
 function ViewTender() {
   const { id } = useParams();
   const [tender, setTender] = useState(null);
 
   useEffect(() => {
-    axiosInstance.get(`/tender/${id}`).then((res) => setTender(res.data));
+    axiosInstance
+      .get(`/tender/${id}`)
+      .then((res) => setTender(res.data))
+      .catch(() => toast.error("Failed to load tender"));
   }, [id]);
 
-  const handleComplete = async () => {
-    if (!window.confirm("Mark this tender as completed?")) return;
-
+  const changeStatus = async (action) => {
+    const ask = action === "complete" ? "Mark this tender as completed?" : "Reopen this tender?";
+    if (!window.confirm(ask)) return;
     try {
-      const res = await axiosInstance.patch(`/tender/${id}/complete`);
+      const res = await axiosInstance.patch(`/tender/${id}/${action}`);
       setTender(res.data);
-    } catch {
-      alert("Failed to complete tender");
+      toast.success(action === "complete" ? "Tender completed" : "Tender reopened");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to update tender");
     }
   };
 
-  const handleReopen = async () => {
-    if (!window.confirm("Reopen this tender?")) return;
+  if (!tender) return <DetailSkeleton />;
 
-    try {
-      const res = await axiosInstance.patch(`/tender/${id}/reopen`);
-      setTender(res.data);
-    } catch {
-      alert("Failed to reopen tender");
-    }
-  };
+  const used = Number(tender.amountUtilized) || 0;
+  const pct = tender.workValue > 0 ? Math.min((used / tender.workValue) * 100, 100) : 0;
 
   return (
-    <div className="min-h-screen bg-gray-100 p-4 sm:p-6 flex justify-center">
-      <div className="bg-white max-w-3xl w-full rounded-2xl shadow-xl p-4 sm:p-6">
-        {!tender ? (
-          /* Skeleton */
-          <div className="animate-pulse space-y-4">
-            <div className="h-6 bg-gray-300 rounded w-1/2"></div>
-            {[...Array(6)].map((_, i) => (
-              <div key={i} className="h-4 bg-gray-200 rounded w-2/3"></div>
-            ))}
-            <div className="h-8 bg-gray-300 rounded w-32 mt-6"></div>
-          </div>
-        ) : (
-          <>
-            <h1 className="text-xl sm:text-2xl font-semibold mb-6 wrap-break-word">
-              {tender.workName}
-            </h1>
-
-            {/* Tender Information */}
-            <h2 className="text-lg font-semibold mt-4 mb-3 text-gray-700">
-              Tender Information
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-gray-800">
-              <InfoCard label="Department" value={tender.department} />
-              <InfoCard label="Notice No" value={tender.tenderNoticeNo} />
-              <InfoCard label="Work Name" value={tender.workName} />
-              <InfoCard label="Place" value={tender.placeOfWork} />
-              <InfoCard
-                label="Tender Date"
-                value={new Date(tender.tenderDate).toDateString()}
-              />
-              <InfoCard label="Tenderer Name" value={tender.tendererName} />
-            </div>
-
-            {/* Financial Details */}
-            <h2 className="text-lg font-semibold mt-6 mb-3 text-gray-700">
-              Financial Details
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              <InfoCard
-                label="Tender Value"
-                value={tender.tenderValue != null ? `₹ ${formatAmount(tender.tenderValue)}` : "-"}
-              />
-              <InfoCard
-                label="Tender %"
-                value={`${tender.tenderPercentage} %`}
-              />
-              <InfoCard
-                label="Work Value"
-                value={tender.workValue != null ? `₹ ${formatAmount(tender.workValue)}` : "-"}
-              />
-              <InfoCard
-                label="Balance"
-                value={tender.balance != null ? `₹ ${formatAmount(tender.balance)}` : "-"}
-              />
-              <InfoCard
-                label="EMD 1"
-                value={tender.emd1 != null ? `₹ ${formatAmount(tender.emd1)}` : "-"}
-              />
-              <InfoCard
-                label="EMD 1.5"
-                value={tender.emd1_5 != null ? `₹ ${formatAmount(tender.emd1_5)}` : "-"}
-              />
-              <InfoCard
-                label="FSD"
-                value={tender.fsd != null ? `₹ ${formatAmount(tender.fsd)}` : "-"}
-              />
-            </div>
-
-            {/* Additional Details */}
-            <h2 className="text-lg font-semibold mt-6 mb-3 text-gray-700">
-              Additional Details
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-              <InfoCard label="MBook No" value={tender.mbookNumber || "-"} />
-              <InfoCard
-                label="Cheque Measure Date"
-                value={
-                  tender.chequeMeasureDate
-                    ? new Date(tender.chequeMeasureDate).toDateString()
-                    : "-"
-                }
-              />
-              <InfoCard
-                label="Liability End"
-                value={
-                  tender.liabilityPeriodEnd
-                    ? new Date(tender.liabilityPeriodEnd).toDateString()
-                    : "-"
-                }
-              />
-            </div>
-
-            {/* Status */}
-            <div className="mt-6">
-              <p className="text-sm text-gray-500">Status</p>
-              <span
-                className={`inline-block mt-1 px-3 py-1 rounded text-xs font-medium ${
-                  tender.status === "ACTIVE"
-                    ? "bg-blue-100 text-blue-700"
-                    : "bg-green-100 text-green-700"
-                }`}
-              >
-                {tender.status}
-              </span>
-            </div>
-            {tender.completedAt && (
-  <p className="text-xs text-gray-500 mt-2">
-    Completed on: {new Date(tender.completedAt).toDateString()}
-  </p>
-)}
-
-            {/* Actions */}
-            <div className="flex gap-4 mt-4">
-              {tender.status === "ACTIVE" && (
-                <button
-                  onClick={handleComplete}
-                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
-                >
-                  Complete Tender
-                </button>
-              )}
-
-              {tender.status === "COMPLETED" && (
-                <button
-                  onClick={handleReopen}
-                  className="px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600"
-                >
-                  Reopen Tender
-                </button>
-              )}
-            </div>
-            {/* Back Button */}
-            <div className="flex justify-end mt-6">
-              <Link
-                to="/tenders"
-                className="w-full sm:w-auto text-center px-5 py-2 rounded-lg border border-gray-300 hover:bg-gray-100"
-              >
-                ← Back to Tenders
+    <div className="page-narrow">
+      <PageHeader
+        title={tender.workName}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusBadge status={tender.status} />
+            <span>Notice {tender.tenderNoticeNo}</span>
+            {tender.completedAt && <span>· Completed {formatDate(tender.completedAt)}</span>}
+          </span>
+        }
+        backTo="/tenders"
+        actions={
+          tender.status === "ACTIVE" ? (
+            <>
+              <Link to={`/tenders/${id}/edit`} className="btn btn-secondary">
+                <Pencil className="h-4 w-4" /> Edit
               </Link>
-            </div>
-          </>
-        )}
-      </div>
+              <button onClick={() => changeStatus("complete")} className="btn btn-success">
+                <CheckCircle2 className="h-4 w-4" /> Complete
+              </button>
+            </>
+          ) : (
+            <button onClick={() => changeStatus("reopen")} className="btn btn-secondary">
+              <RotateCcw className="h-4 w-4" /> Reopen
+            </button>
+          )
+        }
+      />
+
+      {/* Budget */}
+      <Card title="Budget">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+          <InfoItem label="Work value" value={<Amount value={tender.workValue} />} />
+          <InfoItem label="Utilized" value={<Amount value={used} />} />
+          <InfoItem
+            label="Balance"
+            value={<Amount value={tender.balance} className={tender.balance < 0 ? "text-red-600" : "text-emerald-600 dark:text-emerald-400"} />}
+          />
+        </div>
+        <div className="mt-5">
+          <div className="h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+            <div
+              className={`h-full rounded-full ${pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-blue-600"}`}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <p className="muted mt-1.5 text-xs">{pct.toFixed(1)}% of work value used</p>
+        </div>
+      </Card>
+
+      <Card title="Tender information">
+        <InfoGrid>
+          <InfoItem label="Department" value={tender.department} />
+          <InfoItem label="Place of work" value={tender.placeOfWork} />
+          <InfoItem label="Tender date" value={formatDate(tender.tenderDate)} />
+          <InfoItem label="Tenderer" value={tender.tendererName} />
+          <InfoItem label="Tender value" value={money(tender.tenderValue)} />
+          <InfoItem label="Tender percentage" value={`${tender.tenderPercentage}%`} />
+        </InfoGrid>
+      </Card>
+
+      <Card title="Additional details">
+        <InfoGrid columns={3}>
+          <InfoItem label="EMD 1" value={money(tender.emd1)} />
+          <InfoItem label="EMD 1.5" value={money(tender.emd1_5)} />
+          <InfoItem label="FSD" value={money(tender.fsd)} />
+          <InfoItem label="MBook no." value={tender.mbookNumber} />
+          <InfoItem label="Cheque measure date" value={formatDate(tender.chequeMeasureDate)} />
+          <InfoItem label="Liability period end" value={formatDate(tender.liabilityPeriodEnd)} />
+        </InfoGrid>
+      </Card>
     </div>
   );
 }

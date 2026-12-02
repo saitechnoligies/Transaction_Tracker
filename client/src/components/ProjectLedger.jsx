@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import axiosInstance from "../apis/axiosInstance";
+import { RefreshCw } from "lucide-react";
+import useTheme from "../hooks/useTheme";
+import { Amount, EmptyState, PageHeader, StatCard as UiStatCard, TableSkeleton } from "./ui";
+import { ColumnsMenu, DateShortcuts, ExportMenu, Field, FilterChips } from "./report";
+import SharedDropdown from "./credits/SearchableDropdown";
 import {
   ResponsiveContainer,
   LineChart,
@@ -18,7 +23,6 @@ import {
 } from "recharts";
 import {
   formatCurrency,
-  formatCompactCurrency,
   formatDate,
   getDateShortcutRange,
   calculateVendorSummary,
@@ -29,153 +33,6 @@ import {
   exportProjectExcel,
   exportProjectCSV,
 } from "../utils/exportProject";
-
-/* ---------------- Premium Stat Card ---------------- */
-
-function StatCard({ label, value, color = "gray", icon, tooltip }) {
-  const colorClasses = {
-    blue: "bg-blue-50 border-blue-200 text-blue-800 dark:bg-blue-950/20 dark:border-blue-900/50 dark:text-blue-400",
-    red: "bg-red-50 border-red-200 text-red-800 dark:bg-red-950/20 dark:border-red-900/50 dark:text-red-400",
-    green:
-      "bg-green-50 border-green-200 text-green-800 dark:bg-green-950/20 dark:border-green-900/50 dark:text-green-400",
-    orange:
-      "bg-orange-50 border-orange-200 text-orange-800 dark:bg-orange-950/20 dark:border-orange-900/50 dark:text-orange-400",
-    purple:
-      "bg-purple-50 border-purple-200 text-purple-800 dark:bg-purple-950/20 dark:border-purple-900/50 dark:text-purple-400",
-    indigo:
-      "bg-indigo-50 border-indigo-200 text-indigo-800 dark:bg-indigo-950/20 dark:border-indigo-900/50 dark:text-indigo-400",
-    pink: "bg-pink-50 border-pink-200 text-pink-800 dark:bg-pink-950/20 dark:border-pink-900/50 dark:text-pink-400",
-    yellow:
-      "bg-yellow-50 border-yellow-200 text-yellow-800 dark:bg-yellow-950/20 dark:border-yellow-900/50 dark:text-yellow-400",
-    cyan: "bg-cyan-50 border-cyan-200 text-cyan-800 dark:bg-cyan-950/20 dark:border-cyan-900/50 dark:text-cyan-400",
-    rose: "bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/20 dark:border-rose-900/50 dark:text-rose-400",
-    teal: "bg-teal-50 border-teal-200 text-teal-800 dark:bg-teal-950/20 dark:border-teal-900/50 dark:text-teal-400",
-    emerald:
-      "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/20 dark:border-emerald-900/50 dark:text-emerald-400",
-  };
-
-  return (
-    <div
-      title={tooltip || (typeof value === "string" || typeof value === "number" ? String(value) : undefined)}
-      className={`border rounded-2xl p-5 flex flex-col justify-between gap-2 shadow-sm transition-all duration-300 hover:shadow-md hover:scale-[1.02] min-h-[120px] w-full ${colorClasses[color] || colorClasses.gray}`}
-      style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
-    >
-      <div className="flex items-start justify-between gap-2 w-full">
-        <p className="text-xs uppercase tracking-wider font-semibold opacity-75 whitespace-nowrap overflow-hidden text-ellipsis min-w-0" title={label}>
-          {label}
-        </p>
-        {icon && (
-          <span className="text-2xl opacity-80 select-none shrink-0" style={{ minWidth: "24px" }}>{icon}</span>
-        )}
-      </div>
-      <p 
-        className="text-lg sm:text-xl md:text-2xl font-extrabold font-mono tabular-nums leading-tight text-right w-full break-words whitespace-normal mt-auto"
-        style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
-      >
-        {value}
-      </p>
-    </div>
-  );
-}
-
-/* ---------------- Custom Searchable Dropdown ---------------- */
-
-function SearchableDropdown({ options, value, onChange, placeholder, label }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [search, setSearch] = useState("");
-
-  const filteredOptions = useMemo(() => {
-    if (!search) return options;
-    return options.filter((opt) =>
-      String(opt.label || "")
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-    );
-  }, [options, search]);
-
-  const selectedOption = useMemo(() => {
-    return options.find((opt) => opt.value === value);
-  }, [options, value]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleClose = () => setIsOpen(false);
-    document.addEventListener("click", handleClose);
-    return () => document.removeEventListener("click", handleClose);
-  }, [isOpen]);
-
-  return (
-    <div
-      className="relative flex flex-col space-y-1 w-full"
-      onClick={(e) => e.stopPropagation()}
-    >
-      {label && (
-        <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-          {label}
-        </label>
-      )}
-      <div
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex justify-between items-center border border-gray-300 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm h-10 select-none"
-      >
-        <span className="truncate">
-          {selectedOption ? selectedOption.label : placeholder}
-        </span>
-        <svg
-          className={`w-4 h-4 text-gray-500 transition-transform ${isOpen ? "rotate-180" : ""}`}
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-            d="M19 9l-7 7-7-7"
-          />
-        </svg>
-      </div>
-
-      {isOpen && (
-        <div className="absolute left-0 right-0 top-full mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl z-50 max-h-60 overflow-hidden flex flex-col">
-          <input
-            type="text"
-            className="p-2 text-sm border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none"
-            placeholder="Search..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            autoFocus
-          />
-          <div className="overflow-y-auto flex-1 max-h-48 divide-y divide-gray-100 dark:divide-gray-750">
-            {filteredOptions.length > 0 ? (
-              filteredOptions.map((opt) => (
-                <div
-                  key={opt.value}
-                  onClick={() => {
-                    onChange(opt.value);
-                    setIsOpen(false);
-                    setSearch("");
-                  }}
-                  className={`p-2 text-sm hover:bg-blue-50 dark:hover:bg-gray-700 text-gray-900 dark:text-gray-100 cursor-pointer ${
-                    value === opt.value
-                      ? "bg-blue-50 dark:bg-gray-700 font-semibold text-blue-650 dark:text-blue-400"
-                      : ""
-                  }`}
-                >
-                  {opt.label}
-                </div>
-              ))
-            ) : (
-              <div className="p-2 text-sm text-gray-400 text-center">
-                No options found
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ---------------- Recharts Tooltip ---------------- */
 
@@ -232,7 +89,9 @@ function ProjectLedger() {
           toDate: parsed.toDate || "",
           searchText: parsed.searchText || "",
         };
-      } catch (e) {}
+      } catch {
+        /* ignore */
+      }
     }
     return {
       tenderId: "",
@@ -262,12 +121,9 @@ function ProjectLedger() {
   const [ledger, setLedger] = useState([]);
 
   // Dark Mode toggles
-  const [darkMode, setDarkMode] = useState(() => {
-    return localStorage.getItem("project_darkMode") === "true";
-  });
+  const { isDark: darkMode } = useTheme();
 
   // Visible Columns state
-  const [showColSelector, setShowColSelector] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState({
     date: true,
     transactionId: true,
@@ -323,16 +179,15 @@ function ProjectLedger() {
         if (parsed.tenderId) {
           initialTenderId = parsed.tenderId;
         }
-      } catch (e) {}
+      } catch {
+        /* ignore */
+      }
     }
     loadLedger(initialTenderId);
   }, [loadLedger]);
 
   /* ---------------- Dark Mode & Filter Caching ---------------- */
 
-  useEffect(() => {
-    localStorage.setItem("project_darkMode", darkMode ? "true" : "false");
-  }, [darkMode]);
 
   useEffect(() => {
     localStorage.setItem("project_filters", JSON.stringify(filters));
@@ -963,350 +818,84 @@ function ProjectLedger() {
 
   /* ---------------- 12 KPIs metrics configuration ---------------- */
 
-  const kpis = [
-    {
-      label: "Project Budget",
-      value: formatCompactCurrency(project.budget),
-      tooltip: formatCurrency(project.budget),
-      color: "blue",
-      icon: "💰",
-    },
-    {
-      label: "Total Project Spend",
-      value: formatCompactCurrency(project.totalSpent),
-      tooltip: formatCurrency(project.totalSpent),
-      color: "red",
-      icon: "📈",
-    },
-    {
-      label: "Remaining Budget",
-      value: formatCompactCurrency(project.remainingBudget),
-      tooltip: formatCurrency(project.remainingBudget),
-      color: project.remainingBudget < 0 ? "red" : "green",
-      icon: "🛡️",
-    },
-    {
-      label: "Budget Utilization %",
-      value: `${utilization.toFixed(1)}%`,
-      color: utilization > 90 ? "red" : utilization > 75 ? "orange" : "green",
-      icon: "📊",
-    },
-    {
-      label: "Filtered Spend",
-      value: formatCompactCurrency(summaryMetrics.filteredSpent),
-      tooltip: formatCurrency(summaryMetrics.filteredSpent),
-      color: "purple",
-      icon: "🔍",
-    },
-    {
-      label: "Total Transactions",
-      value: summaryMetrics.totalTransactions,
-      color: "indigo",
-      icon: "📝",
-    },
-    {
-      label: "Unique Vendors",
-      value: summaryMetrics.uniqueVendors,
-      color: "pink",
-      icon: "🤝",
-    },
-    {
-      label: "Unique Items",
-      value: summaryMetrics.uniqueItems,
-      color: "yellow",
-      icon: "📦",
-    },
-    {
-      label: "Average Transaction",
-      value: formatCompactCurrency(summaryMetrics.averageValue),
-      tooltip: formatCurrency(summaryMetrics.averageValue),
-      color: "cyan",
-      icon: "⚖️",
-    },
-    {
-      label: "Largest Transaction",
-      value: formatCompactCurrency(summaryMetrics.largestValue),
-      tooltip: formatCurrency(summaryMetrics.largestValue),
-      color: "rose",
-      icon: "🏆",
-    },
-    {
-      label: "Lowest Transaction",
-      value: formatCompactCurrency(summaryMetrics.lowestValue),
-      tooltip: formatCurrency(summaryMetrics.lowestValue),
-      color: "teal",
-      icon: "📉",
-    },
-    {
-      label: "Total Quantity",
-      value: summaryMetrics.totalQty.toLocaleString("en-IN"),
-      color: "emerald",
-      icon: "🔢",
-    },
-  ];
+
+  const columnLabels = Object.fromEntries(
+    Object.keys(visibleColumns).map((k) => [k, k === "transactionId" ? "Tx ID" : k.charAt(0).toUpperCase() + k.slice(1)]),
+  );
+  const setTemp = (key) => (val) => setTempFilters((prev) => ({ ...prev, [key]: val }));
 
   return (
-    <div
-      className={`${darkMode ? "dark" : ""} min-h-screen bg-gray-50 dark:bg-gray-950 transition-colors duration-300 p-4 sm:p-6`}
-    >
-      <div className="bg-white dark:bg-gray-900 max-w-7xl mx-auto rounded-2xl shadow-xl border border-gray-150 dark:border-gray-800 p-4 sm:p-6 space-y-8 transition-colors duration-300">
-        {/* Header Section */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-gray-100 dark:border-gray-850 pb-5 gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-gray-100 tracking-tight">
-              Project Cost Ledger
-            </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              Real-time project analytics, expenditure control, and budget
-              forecasting
-            </p>
-          </div>
-
-          <div className="flex items-center space-x-3 self-end sm:self-auto">
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              className="p-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-350 hover:bg-gray-50 dark:hover:bg-gray-750 transition-all shadow-sm"
-              title="Toggle Dark Mode"
-            >
-              {darkMode ? "☀️ Light" : "🌙 Dark"}
+    <div className="page">
+      <PageHeader
+        title="Project ledger"
+        description="Spend, vendors and materials per tender, with budget tracking"
+        actions={
+          <>
+            <button onClick={handleRefresh} className="btn btn-secondary" title="Reload data">
+              <RefreshCw className="h-4 w-4" /> Refresh
             </button>
-            <button
-              onClick={handlePrint}
-              className="p-2.5 rounded-xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-350 hover:bg-gray-50 dark:hover:bg-gray-750 transition-all shadow-sm"
-              title="Print Ledger Report"
-            >
-              🖨️ Print
-            </button>
-          </div>
-        </div>
-
-        {/* Search & Selection Dropdowns */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-gray-50 dark:bg-gray-850 p-4 rounded-2xl border border-gray-200/50 dark:border-gray-800/80">
-          <SearchableDropdown
-            label="Project (Tender)"
-            options={projectOptions}
-            value={tempFilters.tenderId}
-            onChange={(val) =>
-              setTempFilters({ ...tempFilters, tenderId: val })
-            }
-            placeholder="All Projects"
-          />
-
-          <SearchableDropdown
-            label="Vendor"
-            options={vendorOptions}
-            value={tempFilters.vendorId}
-            onChange={(val) =>
-              setTempFilters({ ...tempFilters, vendorId: val })
-            }
-            placeholder="All Vendors"
-          />
-
-          <SearchableDropdown
-            label="Material / Item"
-            options={itemOptions}
-            value={tempFilters.itemId}
-            onChange={(val) => setTempFilters({ ...tempFilters, itemId: val })}
-            placeholder="All Items"
-          />
-
-          <div className="flex flex-col space-y-1">
-            <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-              Search Text
-            </label>
-            <input
-              type="text"
-              className="border border-gray-300 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm h-10 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="Search items, vendors..."
-              value={tempFilters.searchText}
-              onChange={(e) =>
-                setTempFilters({ ...tempFilters, searchText: e.target.value })
-              }
+            {view === "LEDGER" && <ColumnsMenu columns={columnLabels} visible={visibleColumns} onToggle={toggleColumnVisibility} />}
+            <ExportMenu
+              disabled={filteredLedger.length === 0}
+              onPDF={handleExportPDF}
+              onExcel={handleExportExcel}
+              onCSV={handleExportCSV}
+              onPrint={handlePrint}
             />
-          </div>
+          </>
+        }
+      />
+
+      <div className="card card-body space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <SharedDropdown label="Project (tender)" options={projectOptions} value={tempFilters.tenderId} onChange={setTemp("tenderId")} placeholder="All projects" />
+          <SharedDropdown label="Vendor" options={vendorOptions} value={tempFilters.vendorId} onChange={setTemp("vendorId")} placeholder="All vendors" />
+          <SharedDropdown label="Material / item" options={itemOptions} value={tempFilters.itemId} onChange={setTemp("itemId")} placeholder="All items" />
+          <Field label="From">
+            <input type="date" value={tempFilters.fromDate} onChange={(e) => setTemp("fromDate")(e.target.value)} className="input" />
+          </Field>
+          <Field label="To">
+            <input type="date" value={tempFilters.toDate} onChange={(e) => setTemp("toDate")(e.target.value)} className="input" />
+          </Field>
+          <Field label="Search">
+            <input
+              type="search"
+              value={tempFilters.searchText}
+              onChange={(e) => setTemp("searchText")(e.target.value)}
+              placeholder="Items, vendors…"
+              className="input"
+            />
+          </Field>
         </div>
-
-        {/* Date Filters & Date Shortcut Chips */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 bg-gray-50 dark:bg-gray-850 p-4 rounded-2xl border border-gray-200/50 dark:border-gray-800/80">
-          <div className="lg:col-span-4 grid grid-cols-2 gap-4">
-            <div className="flex flex-col space-y-1">
-              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                From Date
-              </label>
-              <input
-                type="date"
-                className="border border-gray-300 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-105 text-sm h-10 focus:outline-none"
-                value={tempFilters.fromDate}
-                onChange={(e) =>
-                  setTempFilters({ ...tempFilters, fromDate: e.target.value })
-                }
-              />
-            </div>
-            <div className="flex flex-col space-y-1">
-              <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                To Date
-              </label>
-              <input
-                type="date"
-                className="border border-gray-300 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-105 text-sm h-10 focus:outline-none"
-                value={tempFilters.toDate}
-                onChange={(e) =>
-                  setTempFilters({ ...tempFilters, toDate: e.target.value })
-                }
-              />
-            </div>
-          </div>
-
-          <div className="lg:col-span-8 flex flex-col space-y-2 justify-center">
-            <label className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-              Quick Date Filters
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { key: "today", label: "Today" },
-                { key: "yesterday", label: "Yesterday" },
-                { key: "thisWeek", label: "This Week" },
-                { key: "lastWeek", label: "Last Week" },
-                { key: "thisMonth", label: "This Month" },
-                { key: "lastMonth", label: "Last Month" },
-                { key: "last3Months", label: "3 Months" },
-                { key: "last6Months", label: "6 Months" },
-                { key: "thisFinancialYear", label: "This FY" },
-                { key: "previousFinancialYear", label: "Prev FY" },
-              ].map((shortcut) => (
-                <button
-                  key={shortcut.key}
-                  onClick={() => handleDateShortcut(shortcut.key)}
-                  className="px-2.5 py-1 text-xs rounded-full border border-gray-200 dark:border-gray-750 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-blue-50 dark:hover:bg-gray-700 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-300 transition-all font-medium"
-                >
-                  {shortcut.label}
-                </button>
-              ))}
-              <button
-                onClick={() => handleDateShortcut("clear")}
-                className="px-2.5 py-1 text-xs rounded-full border border-red-200 bg-red-50 text-red-650 hover:bg-red-100 transition-all font-medium dark:bg-red-950/20 dark:border-red-900/50 dark:text-red-400"
-              >
-                Clear Date
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Apply, Reset and Export Actions Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-gray-100 dark:border-gray-850">
-          <div className="flex flex-wrap gap-3">
-            <button
-              onClick={handleApplyFilters}
-              className="bg-blue-600 text-white font-semibold rounded-xl px-5 py-2.5 text-sm hover:bg-blue-700 transition-all shadow-md active:scale-95"
-            >
-              Apply Filters
+        <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
+          <DateShortcuts
+            onSelect={handleDateShortcut}
+            onClear={() => handleDateShortcut("clear")}
+            hasDates={!!(tempFilters.fromDate || tempFilters.toDate)}
+            shortcuts={[
+              ["thisMonth", "This month"],
+              ["lastMonth", "Last month"],
+              ["last3Months", "3 months"],
+              ["last6Months", "6 months"],
+              ["thisFinancialYear", "This FY"],
+              ["previousFinancialYear", "Previous FY"],
+            ]}
+          />
+          <div className="flex shrink-0 gap-2">
+            <button onClick={handleResetFilters} className="btn btn-secondary">
+              Reset
             </button>
-            <button
-              onClick={handleResetFilters}
-              className="bg-gray-200 dark:bg-gray-850 text-gray-700 dark:text-gray-300 font-semibold rounded-xl px-5 py-2.5 text-sm hover:bg-gray-300 dark:hover:bg-gray-750 transition-all active:scale-95"
-            >
-              Reset Filters
-            </button>
-            <button
-              onClick={handleRefresh}
-              className="bg-purple-100 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-900/50 text-purple-700 dark:text-purple-400 font-semibold rounded-xl px-5 py-2.5 text-sm hover:bg-purple-200/50 dark:hover:bg-purple-950/40 transition-all"
-            >
-              🔄 Refresh
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Dynamic Column Visibilities Selector (only for Details Ledger view) */}
-            {view === "LEDGER" && (
-              <div className="relative">
-                <button
-                  onClick={() => setShowColSelector(!showColSelector)}
-                  className="flex items-center space-x-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors shadow-sm"
-                >
-                  <span>📊 Columns</span>
-                </button>
-                {showColSelector && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-40"
-                      onClick={() => setShowColSelector(false)}
-                    />
-                    <div className="absolute right-0 mt-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-4 z-50 w-48 space-y-2">
-                      <p className="text-xs font-bold text-gray-400 uppercase tracking-wider border-b dark:border-gray-700 pb-1.5">
-                        Toggle Columns
-                      </p>
-                      {Object.keys(visibleColumns).map((col) => (
-                        <label
-                          key={col}
-                          className="flex items-center space-x-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer select-none"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={visibleColumns[col]}
-                            onChange={() => toggleColumnVisibility(col)}
-                            className="rounded text-blue-600 focus:ring-blue-500 dark:bg-gray-900 dark:border-gray-700"
-                          />
-                          <span className="capitalize">
-                            {col === "transactionId" ? "Tx ID" : col}
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-
-            <button
-              onClick={handleExportPDF}
-              disabled={filteredLedger.length === 0}
-              className="bg-red-600 text-white font-semibold rounded-xl px-4 py-2.5 text-sm hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
-            >
-              📄 Export PDF
-            </button>
-            <button
-              onClick={handleExportExcel}
-              disabled={filteredLedger.length === 0}
-              className="bg-green-600 text-white font-semibold rounded-xl px-4 py-2.5 text-sm hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
-            >
-              📥 Export Excel
-            </button>
-            <button
-              onClick={handleExportCSV}
-              disabled={filteredLedger.length === 0}
-              className="bg-blue-600 text-white font-semibold rounded-xl px-4 py-2.5 text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm"
-            >
-              📝 Export CSV
+            <button onClick={handleApplyFilters} className="btn btn-primary">
+              Apply filters
             </button>
           </div>
         </div>
-
-        {/* Active Filter Chips */}
-        {activeChips.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 bg-blue-50/40 dark:bg-blue-950/10 border border-blue-100/50 dark:border-blue-900/20 p-3 rounded-xl">
-            <span className="text-xs font-bold text-blue-600 dark:text-blue-450 uppercase tracking-wide mr-1 select-none">
-              Active Filters:
-            </span>
-            {activeChips.map((chip) => (
-              <span
-                key={chip.key}
-                className="flex items-center space-x-1 px-3 py-1 text-xs rounded-full bg-blue-100 dark:bg-blue-950 border border-blue-200 dark:border-blue-900 text-blue-800 dark:text-blue-300 font-semibold"
-              >
-                <span>{chip.label}</span>
-                <button
-                  onClick={() => handleRemoveChip(chip.key)}
-                  className="hover:text-red-500 font-bold focus:outline-none transition-colors ml-1 w-4 h-4 rounded-full hover:bg-red-50 dark:hover:bg-red-950 flex items-center justify-center"
-                >
-                  &times;
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+        <FilterChips chips={activeChips} onRemove={handleRemoveChip} onClearAll={handleResetFilters} />
+      </div>
 
         {/* Budget Status progress bar */}
         {project.budget > 0 && (
-          <div className="bg-gray-50 dark:bg-gray-850 p-6 rounded-2xl border border-gray-200 dark:border-gray-850 space-y-4">
+          <div className="bg-gray-50 dark:bg-gray-900 p-6 rounded-xl border border-gray-200 dark:border-gray-800 space-y-4">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 w-full">
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-gray-800 dark:text-gray-200">
@@ -1318,12 +907,12 @@ function ProjectLedger() {
                 </p>
               </div>
               <span
-                className={`text-xs sm:text-sm font-extrabold uppercase px-3 py-1 rounded-full shrink-0 ${
+                className={`text-xs sm:text-sm font-semibold uppercase px-3 py-1 rounded-full shrink-0 ${
                   utilization > 90
-                    ? "bg-red-100 dark:bg-red-950/30 text-red-650"
+                    ? "bg-red-100 dark:bg-red-950/30 text-red-600"
                     : utilization > 75
-                      ? "bg-yellow-100 dark:bg-yellow-950/30 text-yellow-650"
-                      : "bg-green-100 dark:bg-green-950/30 text-green-650"
+                      ? "bg-yellow-100 dark:bg-yellow-950/30 text-yellow-600"
+                      : "bg-green-100 dark:bg-green-950/30 text-green-600"
                 }`}
               >
                 {utilization.toFixed(1)}% Used
@@ -1339,64 +928,52 @@ function ProjectLedger() {
               </div>
               <div className="flex flex-col sm:flex-row justify-between gap-2 text-xs text-gray-500 dark:text-gray-400 w-full">
                 <span className="whitespace-normal break-all animate-none" style={{ overflowWrap: "anywhere" }}>
-                  Spent: <strong className="font-mono tabular-nums">{formatCurrency(project.totalSpent)}</strong>
+                  Spent: <strong className="tabular-nums">{formatCurrency(project.totalSpent)}</strong>
                 </span>
                 <span className="whitespace-normal break-all text-left sm:text-right" style={{ overflowWrap: "anywhere" }}>
-                  Remaining: <strong className="font-mono tabular-nums">{formatCurrency(project.remainingBudget)}</strong> / Budget: <strong className="font-mono tabular-nums">{formatCurrency(project.budget)}</strong>
+                  Remaining: <strong className="tabular-nums">{formatCurrency(project.remainingBudget)}</strong> / Budget: <strong className="tabular-nums">{formatCurrency(project.budget)}</strong>
                 </span>
               </div>
             </div>
 
             {isBudgetExceeded && (
               <div 
-                className="animate-pulse text-red-650 dark:text-red-400 font-bold text-xs sm:text-sm bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 flex items-start sm:items-center gap-3 whitespace-normal break-all"
+                className="text-red-600 dark:text-red-400 font-bold text-xs sm:text-sm bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 flex items-start sm:items-center gap-3 whitespace-normal break-all"
                 style={{ overflowWrap: "anywhere" }}
               >
                 <span className="w-3 h-3 rounded-full bg-red-650 animate-ping shrink-0 mt-1 sm:mt-0" />
                 <span>
-                  ⚠️ WARNING: Budget exceeded by{" "}
-                  <strong className="font-mono tabular-nums">{formatCurrency(project.totalSpent - project.budget)}</strong>!
+                  Budget exceeded by{" "}
+                  <strong className="tabular-nums">{formatCurrency(project.totalSpent - project.budget)}</strong>!
                 </span>
               </div>
             )}
           </div>
         )}
 
-        {/* Dashboard 12 KPIs Cards Section */}
-        <div className="space-y-4">
-          <h2 className="text-sm uppercase tracking-wider font-extrabold text-gray-500 dark:text-gray-400">
-            Performance Metrics ({project.name})
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {kpis.map((card, idx) => (
-              <StatCard
-                key={idx}
-                label={card.label}
-                value={card.value}
-                color={card.color}
-                icon={card.icon}
-                tooltip={card.tooltip}
-              />
-            ))}
-          </div>
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <UiStatCard label="Filtered spend" value={<Amount value={summaryMetrics.filteredSpent} />} hint={`${summaryMetrics.totalTransactions} transactions`} />
+          <UiStatCard label="Vendors" value={summaryMetrics.uniqueVendors} hint={`${summaryMetrics.uniqueItems} items`} />
+          <UiStatCard label="Average transaction" value={<Amount value={summaryMetrics.averageValue} />} />
+          <UiStatCard label="Largest transaction" value={<Amount value={summaryMetrics.largestValue} />} />
         </div>
 
         {/* View Switches Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-gray-200 dark:border-gray-800 pb-px">
+        <div className="flex flex-wrap gap-1 rounded-lg border border-gray-200 bg-white p-1 dark:border-gray-800 dark:bg-gray-900">
           {[
             { key: "VENDOR", label: "Vendor Summary" },
             { key: "ITEM", label: "Item Summary" },
             { key: "LEDGER", label: "Ledger Details" },
-            { key: "ANALYTICS", label: "Interactive Analytics" },
+            { key: "ANALYTICS", label: "Analytics" },
             { key: "BUDGET_REPORT", label: "Budget Forecast" },
           ].map((tab) => (
             <button
               key={tab.key}
               onClick={() => setView(tab.key)}
-              className={`px-5 py-3 font-semibold text-sm border-b-2 transition-all -mb-px select-none ${
+              className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors ${
                 view === tab.key
-                  ? "border-blue-600 text-blue-600 dark:border-blue-450 dark:text-blue-450 font-bold"
-                  : "border-transparent text-gray-550 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-250"
+                  ? "bg-blue-600 text-white"
+                  : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
               }`}
             >
               {tab.label}
@@ -1406,22 +983,12 @@ function ProjectLedger() {
 
         {/* Tab Body Renderings */}
         {loading ? (
-          <div className="flex items-center justify-center p-16">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600" />
-            <span className="ml-3 text-gray-500 dark:text-gray-400 font-medium">
-              Fetching ledger records...
-            </span>
+          <div className="card">
+            <TableSkeleton rows={6} />
           </div>
         ) : filteredLedger.length === 0 ? (
-          <div className="text-center p-16 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-2xl space-y-2">
-            <span className="text-4xl block">🔍</span>
-            <p className="font-bold text-gray-800 dark:text-gray-200 text-lg">
-              No records found matching filters
-            </p>
-            <p className="text-sm text-gray-500 dark:text-gray-450 max-w-sm mx-auto">
-              Try resetting or modifying the filtering criteria to locate
-              project transaction records.
-            </p>
+          <div className="card">
+            <EmptyState title="No records match these filters" description="Reset or change the filters to see project transactions." />
           </div>
         ) : (
           <>
@@ -1430,7 +997,7 @@ function ProjectLedger() {
               Object.entries(vendorSummary).map(([vendor, items]) => (
                 <div
                   key={vendor}
-                  className="bg-white dark:bg-gray-850 border border-gray-150 dark:border-gray-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 transition-colors duration-300"
+                  className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 sm:p-6 shadow-sm space-y-5 transition-colors duration-300"
                 >
                   <div className="border-b dark:border-gray-800 pb-3 flex justify-between items-center">
                     <div>
@@ -1453,9 +1020,9 @@ function ProjectLedger() {
                   </div>
 
                   {/* Desktop Table View */}
-                  <div className="hidden md:block overflow-hidden rounded-xl border border-gray-200 dark:border-gray-850">
+                  <div className="hidden md:block overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
                     <table className="w-full text-sm">
-                      <thead className="bg-gray-50 dark:bg-gray-800 text-gray-650 dark:text-gray-300 font-semibold border-b border-gray-200 dark:border-gray-850">
+                      <thead className="bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-semibold border-b border-gray-200 dark:border-gray-800">
                         <tr>
                           <th className="p-3 text-left">Item Name</th>
                           <th className="p-3 text-left">Total Qty Supplied</th>
@@ -1474,7 +1041,7 @@ function ProjectLedger() {
                             <td className="p-3 text-gray-600 dark:text-gray-400">
                               {d.qty} {d.unit}
                             </td>
-                            <td className="p-3 text-right text-red-650 dark:text-red-400 font-bold font-mono tabular-nums whitespace-nowrap min-w-[160px]">
+                            <td className="p-3 text-right text-red-600 dark:text-red-400 font-bold tabular-nums whitespace-nowrap min-w-[160px]">
                               {formatCurrency(d.spent)}
                             </td>
                           </tr>
@@ -1494,11 +1061,11 @@ function ProjectLedger() {
                           <p className="font-semibold text-gray-800 dark:text-gray-200">
                             {item}
                           </p>
-                          <p className="text-xs text-gray-500 dark:text-gray-450 mt-0.5">
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                             {d.qty} {d.unit}
                           </p>
                         </div>
-                        <p className="text-lg font-bold text-red-650 dark:text-red-400 font-mono">
+                        <p className="text-lg font-bold text-red-600 dark:text-red-400 font-mono">
                           {formatCurrency(d.spent)}
                         </p>
                       </div>
@@ -1509,13 +1076,13 @@ function ProjectLedger() {
 
             {/* Item Summary Tab */}
             {view === "ITEM" && (
-              <div className="bg-white dark:bg-gray-850 border border-gray-150 dark:border-gray-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
+              <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
                 <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100 border-b dark:border-gray-800 pb-3">
                   Item Breakdown Summary
                 </h3>
 
                 {/* Desktop view */}
-                <div className="hidden md:block overflow-hidden rounded-xl border border-gray-200 dark:border-gray-850">
+                <div className="hidden md:block overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
                   <table className="w-full text-sm">
                     <thead className="bg-gray-50 dark:bg-gray-800 text-gray-655 dark:text-gray-300 font-semibold border-b border-gray-200 dark:border-gray-855">
                       <tr>
@@ -1524,7 +1091,7 @@ function ProjectLedger() {
                         <th className="p-3 text-right min-w-[160px]">Total Spent</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-150 dark:divide-gray-800 bg-white dark:bg-gray-850">
+                    <tbody className="divide-y divide-gray-150 dark:divide-gray-800 bg-white dark:bg-gray-900">
                       {Object.entries(itemSummary).map(([item, d]) => (
                         <tr
                           key={item}
@@ -1536,7 +1103,7 @@ function ProjectLedger() {
                           <td className="p-3 text-gray-600 dark:text-gray-400">
                             {d.qty} {d.unit}
                           </td>
-                          <td className="p-3 text-right text-red-650 dark:text-red-400 font-bold font-mono tabular-nums whitespace-nowrap min-w-[160px]">
+                          <td className="p-3 text-right text-red-600 dark:text-red-400 font-bold tabular-nums whitespace-nowrap min-w-[160px]">
                             {formatCurrency(d.spent)}
                           </td>
                         </tr>
@@ -1556,7 +1123,7 @@ function ProjectLedger() {
                         <p className="font-semibold text-gray-800 dark:text-gray-200">
                           {item}
                         </p>
-                        <p className="text-xs text-gray-500 dark:text-gray-450 mt-0.5">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                           {d.qty} {d.unit}
                         </p>
                       </div>
@@ -1571,7 +1138,7 @@ function ProjectLedger() {
 
             {/* Ledger Details Grid Tab */}
             {view === "LEDGER" && (
-              <div className="bg-white dark:bg-gray-850 border border-gray-150 dark:border-gray-800 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
+              <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 sm:p-6 shadow-sm space-y-6">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b dark:border-gray-800 pb-3 gap-3">
                   <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100">
                     Transaction Details Ledger
@@ -1601,9 +1168,9 @@ function ProjectLedger() {
                 </div>
 
                 {/* Desktop Grid View */}
-                <div className="hidden md:block overflow-hidden rounded-xl border border-gray-200 dark:border-gray-850">
+                <div className="hidden md:block overflow-hidden rounded-xl border border-gray-200 dark:border-gray-800">
                   <table className="w-full text-sm">
-                    <thead className="bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-semibold border-b border-gray-200 dark:border-gray-850">
+                    <thead className="bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-semibold border-b border-gray-200 dark:border-gray-800">
                       <tr>
                         {visibleColumns.date && (
                           <th
@@ -1662,7 +1229,7 @@ function ProjectLedger() {
                         )}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-150 dark:divide-gray-800 bg-white dark:bg-gray-850">
+                    <tbody className="divide-y divide-gray-150 dark:divide-gray-800 bg-white dark:bg-gray-900">
                       {paginatedLedger.map((tx, i) => (
                         <tr
                           key={i}
@@ -1675,7 +1242,7 @@ function ProjectLedger() {
                           )}
                           {visibleColumns.transactionId && (
                             <td
-                              className="p-3 text-gray-650 dark:text-gray-400 font-mono text-xs truncate max-w-[120px]"
+                              className="p-3 text-gray-600 dark:text-gray-400 text-xs truncate max-w-[120px]"
                               title={tx.transactionId}
                             >
                               {tx.transactionId}
@@ -1734,7 +1301,7 @@ function ProjectLedger() {
                             </td>
                           )}
                           {visibleColumns.total && (
-                            <td className="p-3 text-right font-bold text-red-655 dark:text-red-400 font-mono tabular-nums whitespace-nowrap min-w-[160px]">
+                            <td className="p-3 text-right font-bold text-red-655 dark:text-red-400 tabular-nums whitespace-nowrap min-w-[160px]">
                               {formatCurrency(tx.total)}
                             </td>
                           )}
@@ -1758,7 +1325,7 @@ function ProjectLedger() {
                           </td>
                         )}
                         {visibleColumns.total && (
-                          <td className="p-3 text-right text-red-650 dark:text-red-400 font-mono text-base tabular-nums whitespace-nowrap min-w-[160px] border-l border-gray-200 dark:border-gray-755">
+                          <td className="p-3 text-right text-red-600 dark:text-red-400 text-base tabular-nums whitespace-nowrap min-w-[160px] border-l border-gray-200 dark:border-gray-755">
                             {formatCurrency(totalAmountSum)}
                           </td>
                         )}
@@ -1772,7 +1339,7 @@ function ProjectLedger() {
                   {paginatedLedger.map((tx, i) => (
                     <div
                       key={i}
-                      className="bg-white dark:bg-gray-800 border border-gray-150 dark:border-gray-750 rounded-2xl p-4 shadow-sm space-y-3 transition-all"
+                      className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-750 rounded-xl p-4 shadow-sm space-y-3 transition-all"
                     >
                       <div className="flex justify-between items-start">
                         <div>
@@ -1783,7 +1350,7 @@ function ProjectLedger() {
                             {formatDate(tx.date)}
                           </p>
                         </div>
-                        <span className="text-xs text-gray-400 font-mono truncate max-w-[100px] bg-gray-50 dark:bg-gray-900 px-2 py-0.5 rounded border dark:border-gray-800">
+                        <span className="text-xs text-gray-400 truncate max-w-[100px] bg-gray-50 dark:bg-gray-900 px-2 py-0.5 rounded border dark:border-gray-800">
                           {tx.transactionId}
                         </span>
                       </div>
@@ -1813,7 +1380,7 @@ function ProjectLedger() {
                         <span className="text-xs text-gray-400 font-bold uppercase">
                           Total Transaction
                         </span>
-                        <span className="text-lg font-extrabold text-red-650 dark:text-red-400 font-mono">
+                        <span className="text-lg font-semibold text-red-600 dark:text-red-400 font-mono">
                           {formatCurrency(tx.total)}
                         </span>
                       </div>
@@ -1822,7 +1389,7 @@ function ProjectLedger() {
 
                   <div className="p-3 bg-red-50/50 dark:bg-red-950/10 border border-red-100 dark:border-red-900/30 rounded-xl flex justify-between items-center text-sm font-semibold">
                     <span className="text-gray-500">Totals Summary:</span>
-                    <span className="text-red-650 dark:text-red-400 font-mono text-base font-bold">
+                    <span className="text-red-600 dark:text-red-400 text-base font-bold">
                       {formatCurrency(totalAmountSum)}
                     </span>
                   </div>
@@ -1902,7 +1469,7 @@ function ProjectLedger() {
             {view === "ANALYTICS" && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* 1. Monthly Spend Trend */}
-                <div className="bg-white dark:bg-gray-850 p-5 rounded-2xl border border-gray-150 dark:border-gray-800 shadow-sm space-y-4">
+                <div className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
                   <div>
                     <h3 className="font-bold text-gray-800 dark:text-gray-250">
                       Monthly Spend Trend
@@ -1953,7 +1520,7 @@ function ProjectLedger() {
                 </div>
 
                 {/* 2. Quantity Purchased Trend */}
-                <div className="bg-white dark:bg-gray-850 p-5 rounded-2xl border border-gray-150 dark:border-gray-800 shadow-sm space-y-4">
+                <div className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
                   <div>
                     <h3 className="font-bold text-gray-800 dark:text-gray-250">
                       Quantity Purchased Trend
@@ -2000,7 +1567,7 @@ function ProjectLedger() {
                 </div>
 
                 {/* 3. Top Spending Vendors */}
-                <div className="bg-white dark:bg-gray-850 p-5 rounded-2xl border border-gray-150 dark:border-gray-800 shadow-sm space-y-4">
+                <div className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
                   <div>
                     <h3 className="font-bold text-gray-800 dark:text-gray-250">
                       Top Vendors Spending
@@ -2059,7 +1626,7 @@ function ProjectLedger() {
                 </div>
 
                 {/* 4. Top Spending Items */}
-                <div className="bg-white dark:bg-gray-850 p-5 rounded-2xl border border-gray-150 dark:border-gray-800 shadow-sm space-y-4">
+                <div className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
                   <div>
                     <h3 className="font-bold text-gray-800 dark:text-gray-250">
                       Top 10 Purchased Items
@@ -2110,7 +1677,7 @@ function ProjectLedger() {
                 </div>
 
                 {/* 5. Item Spending Distribution (Pie Chart) */}
-                <div className="bg-white dark:bg-gray-850 p-5 rounded-2xl border border-gray-150 dark:border-gray-800 shadow-sm space-y-4">
+                <div className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
                   <div>
                     <h3 className="font-bold text-gray-800 dark:text-gray-250">
                       Item Cost Distribution
@@ -2156,7 +1723,7 @@ function ProjectLedger() {
                 </div>
 
                 {/* 6. Budget vs Actual Spend */}
-                <div className="bg-white dark:bg-gray-850 p-5 rounded-2xl border border-gray-150 dark:border-gray-800 shadow-sm space-y-4">
+                <div className="bg-white dark:bg-gray-900 p-5 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-4">
                   <div>
                     <h3 className="font-bold text-gray-800 dark:text-gray-250">
                       Budget vs Actual Spend
@@ -2208,7 +1775,7 @@ function ProjectLedger() {
             {/* Budget Forecast & Exhaustion report Tab */}
             {view === "BUDGET_REPORT" && (
               <div className="space-y-6">
-                <div className="bg-white dark:bg-gray-850 p-5 sm:p-6 rounded-2xl border border-gray-150 dark:border-gray-800 shadow-sm space-y-6 transition-colors duration-300">
+                <div className="bg-white dark:bg-gray-900 p-5 sm:p-6 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-6 transition-colors duration-300">
                   <h3 className="text-lg font-bold text-gray-800 dark:text-gray-100 border-b dark:border-gray-800 pb-3">
                     Budget Utilization & Forecasting
                   </h3>
@@ -2243,7 +1810,7 @@ function ProjectLedger() {
                       </div>
 
                       {isBudgetExceeded && (
-                        <div className="animate-pulse text-red-650 dark:text-red-400 font-bold text-sm bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 flex items-center space-x-3">
+                        <div className="text-red-600 dark:text-red-400 font-bold text-sm bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/50 rounded-xl p-4 flex items-center space-x-3">
                           <span className="w-3 h-3 rounded-full bg-red-650 animate-ping flex-shrink-0" />
                           <span>
                             ⚠️ CRITICAL: Project budget limit exceeded by{" "}
@@ -2322,7 +1889,6 @@ function ProjectLedger() {
             )}
           </>
         )}
-      </div>
     </div>
   );
 }

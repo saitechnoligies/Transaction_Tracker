@@ -1,233 +1,151 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { Bookmark, ChevronDown, SlidersHorizontal, X } from "lucide-react";
+import toast from "react-hot-toast";
 import SearchableDropdown from "./SearchableDropdown";
+import { Field } from "../report";
 
-export default function PaymentFilters({
-  tempFilters,
-  setTempFilters,
-  onApply,
-  onReset,
-  vendorOptions,
-  paymentModeOptions
-}) {
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [presets, setPresets] = useState(() => {
-    const saved = localStorage.getItem("payment_presets");
-    return saved ? JSON.parse(saved) : {};
-  });
-  const [presetNameInput, setPresetNameInput] = useState("");
+function loadPresets() {
+  try {
+    return JSON.parse(localStorage.getItem("payment_presets")) || {};
+  } catch {
+    return {};
+  }
+}
+
+/** Advanced filters for the Payments list (applied with the Apply button). */
+export default function PaymentFilters({ tempFilters, setTempFilters, onApply, onReset, vendorOptions, paymentModeOptions }) {
+  const [open, setOpen] = useState(false);
+  const [presets, setPresets] = useState(loadPresets);
+  const [presetName, setPresetName] = useState("");
+
+  const set = (key) => (value) => setTempFilters((prev) => ({ ...prev, [key]: value }));
+  const setFromEvent = (key) => (e) => set(key)(e.target.value);
+
+  const savePresets = (next) => {
+    setPresets(next);
+    try {
+      localStorage.setItem("payment_presets", JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  };
 
   const handleSavePreset = () => {
-    if (!presetNameInput.trim()) {
-      alert("Please enter a valid preset name");
-      return;
-    }
-    const updated = {
-      ...presets,
-      [presetNameInput.trim()]: tempFilters
-    };
-    setPresets(updated);
-    localStorage.setItem("payment_presets", JSON.stringify(updated));
-    setPresetNameInput("");
-    alert(`Preset "${presetNameInput.trim()}" saved successfully!`);
+    const name = presetName.trim();
+    if (!name) return toast.error("Enter a preset name");
+    savePresets({ ...presets, [name]: tempFilters });
+    setPresetName("");
+    toast.success(`Preset “${name}” saved`);
   };
 
-  const handleLoadPreset = (name) => {
-    if (presets[name]) {
-      setTempFilters(presets[name]);
-      alert(`Preset "${name}" loaded!`);
-    }
-  };
-
-  const handleDeletePreset = (name, e) => {
-    e.stopPropagation();
-    const updated = { ...presets };
-    delete updated[name];
-    setPresets(updated);
-    localStorage.setItem("payment_presets", JSON.stringify(updated));
+  const handleDeletePreset = (name) => {
+    const next = { ...presets };
+    delete next[name];
+    savePresets(next);
   };
 
   return (
-    <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-4 sm:p-5 shadow-sm space-y-4 transition-colors">
-      <div className="flex justify-between items-center border-b dark:border-gray-800 pb-3">
-        <div className="flex items-center space-x-2">
-          <h3 className="font-bold text-gray-800 dark:text-gray-200">Advanced Filter Controls</h3>
-          <span className="text-xs text-gray-400 select-none">(Date, Vendors, Amounts, Status, Search)</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer select-none"
-        >
-          {isCollapsed ? "▲ Expand" : "▼ Collapse"}
-        </button>
-      </div>
+    <div className="card">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left"
+        aria-expanded={open}
+      >
+        <span className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
+          <SlidersHorizontal className="h-4 w-4 text-gray-400" /> More filters
+        </span>
+        <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
 
-      {!isCollapsed && (
-        <div className="space-y-5 animate-fadeIn">
-          {/* Row 1: Primary Dropdowns & Text searches */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {open && (
+        <div className="space-y-5 border-t border-gray-100 px-5 pb-5 pt-4 dark:border-gray-800">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <SearchableDropdown
-              label="Vendors (Multi-select)"
+              label="Vendors"
               options={vendorOptions}
               value={tempFilters.vendorIds || []}
-              onChange={(val) => setTempFilters(prev => ({ ...prev, vendorIds: val }))}
-              placeholder="All Vendors"
-              isMulti={true}
+              onChange={set("vendorIds")}
+              placeholder="All vendors"
+              isMulti
             />
-
             <SearchableDropdown
-              label="Payment Modes (Multi-select)"
+              label="Payment modes"
               options={paymentModeOptions}
               value={tempFilters.paymentModes || []}
-              onChange={(val) => setTempFilters(prev => ({ ...prev, paymentModes: val }))}
-              placeholder="All Modes"
-              isMulti={true}
+              onChange={set("paymentModes")}
+              placeholder="All modes"
+              isMulti
             />
-
-            <div className="flex flex-col space-y-1">
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Payment Status</label>
-              <select
-                value={tempFilters.status || "All"}
-                onChange={(e) => setTempFilters(prev => ({ ...prev, status: e.target.value }))}
-                className="w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-2 text-sm text-gray-900 dark:text-gray-100 h-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="All">All Statuses</option>
-                <option value="Completed">Completed</option>
-                <option value="Pending">Pending</option>
-                <option value="Failed">Failed</option>
-                <option value="Reversed">Reversed</option>
+            <Field label="Status">
+              <select value={tempFilters.status || "All"} onChange={setFromEvent("status")} className="input">
+                <option value="All">All statuses</option>
+                <option value="COMPLETED">Completed</option>
+                <option value="PENDING">Pending</option>
+                <option value="FAILED">Failed</option>
+                <option value="REVERSED">Reversed</option>
               </select>
-            </div>
-
-            <div className="flex flex-col space-y-1">
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Payment Reference</label>
-              <input
-                type="text"
-                value={tempFilters.referenceNo || ""}
-                onChange={(e) => setTempFilters(prev => ({ ...prev, referenceNo: e.target.value }))}
-                placeholder="Search reference..."
-                className="border border-gray-300 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm h-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
+            </Field>
+            <Field label="Reference no.">
+              <input value={tempFilters.referenceNo || ""} onChange={setFromEvent("referenceNo")} className="input" placeholder="UTR / cheque no." />
+            </Field>
+            <Field label="From">
+              <input type="date" value={tempFilters.fromDate || ""} onChange={setFromEvent("fromDate")} className="input" />
+            </Field>
+            <Field label="To">
+              <input type="date" value={tempFilters.toDate || ""} onChange={setFromEvent("toDate")} className="input" />
+            </Field>
+            <Field label="Min amount (₹)">
+              <input type="number" step="any" value={tempFilters.minAmount || ""} onChange={setFromEvent("minAmount")} className="input" />
+            </Field>
+            <Field label="Max amount (₹)">
+              <input type="number" step="any" value={tempFilters.maxAmount || ""} onChange={setFromEvent("maxAmount")} className="input" />
+            </Field>
           </div>
 
-          {/* Row 2: Secondary Numeric Bounds, IDs and Dates */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="flex flex-col space-y-1">
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Min Amount Paid</label>
-              <input
-                type="number"
-                step="any"
-                value={tempFilters.minAmount || ""}
-                onChange={(e) => setTempFilters(prev => ({ ...prev, minAmount: e.target.value }))}
-                placeholder="Min value..."
-                className="border border-gray-300 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm h-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+          {/* Presets */}
+          <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <Bookmark className="h-4 w-4 text-gray-400" />
+              {Object.keys(presets).length === 0 ? (
+                <span className="muted text-xs">No saved presets</span>
+              ) : (
+                Object.keys(presets).map((name) => (
+                  <span key={name} className="badge badge-gray gap-1 py-1 pl-2.5 pr-1.5">
+                    <button type="button" onClick={() => setTempFilters(presets[name])} className="hover:underline">
+                      {name}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePreset(name)}
+                      className="rounded-full p-0.5 hover:bg-gray-200 dark:hover:bg-gray-700"
+                      aria-label={`Delete preset ${name}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))
+              )}
             </div>
-
-            <div className="flex flex-col space-y-1">
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Max Amount Paid</label>
+            <div className="flex gap-2">
               <input
-                type="number"
-                step="any"
-                value={tempFilters.maxAmount || ""}
-                onChange={(e) => setTempFilters(prev => ({ ...prev, maxAmount: e.target.value }))}
-                placeholder="Max value..."
-                className="border border-gray-300 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm h-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+                placeholder="Preset name"
+                className="input w-40"
               />
-            </div>
-
-            <div className="flex flex-col space-y-1">
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Transaction / Receipt ID</label>
-              <input
-                type="text"
-                value={tempFilters.transactionId || ""}
-                onChange={(e) => setTempFilters(prev => ({
-                  ...prev,
-                  transactionId: e.target.value,
-                  receiptNo: e.target.value
-                }))}
-                placeholder="Search matching ID..."
-                className="border border-gray-300 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm h-10 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="flex flex-col space-y-1">
-              <label className="text-xs font-bold text-gray-500 dark:text-gray-400">Date Range Selection</label>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="date"
-                  value={tempFilters.fromDate || ""}
-                  onChange={(e) => setTempFilters(prev => ({ ...prev, fromDate: e.target.value }))}
-                  className="border border-gray-300 dark:border-gray-700 rounded-lg p-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-xs h-10 focus:outline-none"
-                />
-                <input
-                  type="date"
-                  value={tempFilters.toDate || ""}
-                  onChange={(e) => setTempFilters(prev => ({ ...prev, toDate: e.target.value }))}
-                  className="border border-gray-300 dark:border-gray-700 rounded-lg p-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-xs h-10 focus:outline-none"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Row 3: Preset Saver & Preset Loader list */}
-          <div className="pt-3 border-t dark:border-gray-800 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div className="flex items-center space-x-2 w-full md:w-auto">
-              <input
-                type="text"
-                value={presetNameInput}
-                onChange={(e) => setPresetNameInput(e.target.value)}
-                placeholder="Name this preset..."
-                className="border border-gray-300 dark:border-gray-700 rounded-lg px-3 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-xs focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleSavePreset}
-                className="bg-blue-600 text-white px-3 py-1.5 text-xs font-bold rounded-lg hover:bg-blue-700 transition cursor-pointer select-none"
-              >
-                💾 Save Preset
+              <button type="button" onClick={handleSavePreset} className="btn btn-secondary">
+                Save
               </button>
             </div>
-
-            {Object.keys(presets).length > 0 && (
-              <div className="flex flex-wrap gap-2 items-center">
-                <span className="text-xs font-bold text-gray-400 select-none">Presets:</span>
-                {Object.keys(presets).map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => handleLoadPreset(name)}
-                    className="flex items-center space-x-1 px-2.5 py-1 bg-gray-50 dark:bg-gray-800 border border-gray-250 dark:border-gray-700 text-gray-700 dark:text-gray-300 rounded text-xs hover:bg-blue-50 hover:text-blue-600 transition cursor-pointer"
-                  >
-                    <span>{name}</span>
-                    <span
-                      onClick={(e) => handleDeletePreset(name, e)}
-                      className="hover:text-red-500 font-extrabold ml-1.5 text-[10px]"
-                    >
-                      &times;
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
 
-          {/* Action buttons */}
-          <div className="flex space-x-3 pt-3 border-t dark:border-gray-800">
-            <button
-              type="button"
-              onClick={onApply}
-              className="bg-blue-600 text-white font-bold rounded-xl px-5 py-2.5 text-sm hover:bg-blue-700 transition shadow-md active:scale-95 cursor-pointer"
-            >
-              Apply Filter Conditions
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onReset} className="btn btn-secondary">
+              Reset
             </button>
-            <button
-              type="button"
-              onClick={onReset}
-              className="bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-bold rounded-xl px-5 py-2.5 text-sm hover:bg-gray-300 dark:hover:bg-gray-800 transition active:scale-95 cursor-pointer"
-            >
-              Reset Filters
+            <button type="button" onClick={onApply} className="btn btn-primary">
+              Apply filters
             </button>
           </div>
         </div>

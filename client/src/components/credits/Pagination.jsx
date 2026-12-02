@@ -1,54 +1,66 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
 export default function Pagination({ page, totalPages, totalItems, onPageChange, limit, onLimitChange }) {
-  if (limit === "All") return null;
+  const pages = [];
+  for (let p = 1; p <= totalPages; p++) {
+    if (p === 1 || p === totalPages || Math.abs(p - page) <= 1) pages.push(p);
+    else if (pages[pages.length - 1] !== "…") pages.push("…");
+  }
 
   return (
-    <div className="flex flex-col sm:flex-row justify-between items-center gap-4 pt-4 border-t border-gray-150 dark:border-gray-800">
-      <span className="text-xs text-gray-500 dark:text-gray-400 select-none">
-        Showing page {page} of {totalPages} (Total {totalItems} payments)
-      </span>
-
-      <div className="flex items-center space-x-2">
-        <button
-          type="button"
-          onClick={() => onPageChange(Math.max(1, page - 1))}
-          disabled={page === 1}
-          className="px-3.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed select-none"
+    <div className="flex flex-col items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 sm:flex-row dark:border-gray-800">
+      <div className="muted flex items-center gap-2 text-xs">
+        <span>Rows</span>
+        <select
+          value={limit}
+          onChange={(e) => onLimitChange(e.target.value === "All" ? "All" : Number(e.target.value))}
+          className="input w-auto py-1 text-xs"
         >
-          ◄ Previous
-        </button>
-
-        {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pNum) => {
-          if (totalPages > 6 && Math.abs(pNum - page) > 1 && pNum !== 1 && pNum !== totalPages) {
-            if (pNum === 2 || pNum === totalPages - 1) {
-              return <span key={pNum} className="text-gray-400 text-xs select-none px-1">...</span>;
-            }
-            return null;
-          }
-          return (
-            <button
-              key={pNum}
-              type="button"
-              onClick={() => onPageChange(pNum)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all select-none ${
-                page === pNum
-                  ? "bg-blue-600 text-white shadow-md"
-                  : "border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
-              }`}
-            >
-              {pNum}
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-          disabled={page === totalPages}
-          className="px-3.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed select-none"
-        >
-          Next ►
-        </button>
+          {[10, 25, 50, 100, "All"].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+        <span>
+          · {totalItems} total{limit !== "All" && totalPages > 0 ? ` · page ${page} of ${totalPages}` : ""}
+        </span>
       </div>
+
+      {limit !== "All" && totalPages > 1 && (
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => onPageChange(page - 1)} disabled={page === 1} className="icon-btn disabled:opacity-40" aria-label="Previous page">
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          {pages.map((p, i) =>
+            p === "…" ? (
+              <span key={`gap-${i}`} className="muted px-1 text-xs">
+                …
+              </span>
+            ) : (
+              <button
+                key={p}
+                type="button"
+                onClick={() => onPageChange(p)}
+                className={`h-8 min-w-8 rounded-lg px-2 text-xs font-medium ${
+                  p === page ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                }`}
+              >
+                {p}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            onClick={() => onPageChange(page + 1)}
+            disabled={page === totalPages}
+            className="icon-btn disabled:opacity-40"
+            aria-label="Next page"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

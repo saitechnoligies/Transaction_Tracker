@@ -1,7 +1,8 @@
 import axios from "axios";
 
 const axiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  // Either name works (the local .env uses VITE_API_BASE_URL).
+  baseURL: import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL,
 });
 
 let interceptorAdded = false;

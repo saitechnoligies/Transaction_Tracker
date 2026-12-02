@@ -1,4 +1,4 @@
-import React from "react";
+import { ChevronDown } from "lucide-react";
 
 function Select({
   label,
@@ -10,57 +10,37 @@ function Select({
   disabled = false,
   onChange,
   value,
+  placeholder = "Select",
 }) {
   const registerProps = register
     ? register(name, {
         required: required ? `${label} is required` : false,
       })
     : {};
+  const error = errors?.[name];
 
   return (
-    <div className="w-full max-w-full space-y-1.5">
-      <label className="block text-sm font-medium text-gray-700">
-        {label}
-        {required && <span className="text-red-600"> *</span>}
-      </label>
+    <div className="w-full">
+      {label && (
+        <label htmlFor={name} className="label">
+          {label}
+          {required && <span className="text-red-500"> *</span>}
+        </label>
+      )}
 
-      <div className="relative w-full">
+      <div className="relative">
         <select
+          id={name}
           disabled={disabled}
           {...registerProps}
-          value={value} // ✅ ADD THIS
+          value={value}
           onChange={(e) => {
-            // Call react-hook-form's internal onChange
-            if (registerProps.onChange) {
-              registerProps.onChange(e);
-            }
-
-            // Call custom onChange if provided
-            if (onChange) {
-              onChange(e);
-            }
+            if (registerProps.onChange) registerProps.onChange(e);
+            if (onChange) onChange(e);
           }}
-          className={`
-            w-full max-w-full box-border
-            rounded-lg border
-            px-3 py-2.5
-            text-sm
-            appearance-none
-            transition
-            ${
-              disabled
-                ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-                : "bg-white"
-            }
-            ${
-              errors?.[name]
-                ? "border-red-500 focus:ring-2 focus:ring-red-200"
-                : "border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
-            }
-            outline-none
-          `}
+          className={`input appearance-none pr-9 ${error ? "input-error" : ""}`}
         >
-          <option value="">Select</option>
+          <option value="">{placeholder}</option>
 
           {options.map((opt) =>
             typeof opt === "string" ? (
@@ -75,29 +55,10 @@ function Select({
           )}
         </select>
 
-        {/* Arrow */}
-        <div className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-gray-400">
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M19 9l-7 7-7-7"
-            />
-          </svg>
-        </div>
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
       </div>
 
-      {errors?.[name] && (
-        <p className="text-xs text-red-600 wrap-break-word">
-          {errors[name].message}
-        </p>
-      )}
+      {error && <p className="field-error">{error.message}</p>}
     </div>
   );
 }

@@ -1,193 +1,194 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { CheckCircle2, FileText, Plus, RotateCcw } from "lucide-react";
+import toast from "react-hot-toast";
 import axiosInstance from "../../apis/axiosInstance";
+import { Amount, EmptyState, PageHeader, StatusBadge, TableSkeleton } from "../ui";
+import ListToolbar from "../ListToolbar";
+import RowActions from "../RowActions";
+
+const FILTERS = [
+  ["ALL", "All"],
+  ["ACTIVE", "Active"],
+  ["COMPLETED", "Completed"],
+];
+
+function UsageBar({ tender }) {
+  const used = Number(tender.amountUtilized) || 0;
+  const pct = tender.workValue > 0 ? Math.min((used / tender.workValue) * 100, 100) : 0;
+  return (
+    <div className="w-28">
+      <div className="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+        <div
+          className={`h-full rounded-full ${pct >= 90 ? "bg-red-500" : pct >= 70 ? "bg-amber-500" : "bg-blue-600"}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="muted mt-1 text-xs tabular-nums">{pct.toFixed(0)}% used</p>
+    </div>
+  );
+}
 
 function TenderList() {
   const [tenders, setTenders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("ALL");
 
   useEffect(() => {
     axiosInstance
       .get("/tender")
       .then((res) => setTenders(res.data))
+      .catch(() => toast.error("Failed to load tenders"))
       .finally(() => setLoading(false));
   }, []);
 
-  const markCompleted = async (id) => {
-    if (!window.confirm("Mark this tender as completed?")) return;
-
-    await axiosInstance.patch(`/tender/${id}/complete`);
-    setTenders((prev) =>
-      prev.map((t) => (t._id === id ? { ...t, status: "COMPLETED" } : t)),
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tenders.filter(
+      (t) =>
+        (status === "ALL" || t.status === status) &&
+        (!q || [t.workName, t.department, t.tenderNoticeNo].some((v) => v?.toLowerCase().includes(q))),
     );
-  };
+  }, [tenders, search, status]);
 
-  const reopenTender = async (id) => {
-    if (!window.confirm("Reopen this tender?")) return;
-
+  const changeStatus = async (id, action) => {
+    const ask = action === "complete" ? "Mark this tender as completed?" : "Reopen this tender?";
+    if (!window.confirm(ask)) return;
     try {
-      await axiosInstance.patch(`/tender/${id}/reopen`);
-
-      setTenders((prev) =>
-        prev.map((t) => (t._id === id ? { ...t, status: "ACTIVE" } : t)),
-      );
+      const res = await axiosInstance.patch(`/tender/${id}/${action}`);
+      setTenders((prev) => prev.map((t) => (t._id === id ? { ...t, ...res.data } : t)));
+      toast.success(action === "complete" ? "Tender completed" : "Tender reopened");
     } catch (err) {
-      alert("Failed to reopen tender");
+      toast.error(err.response?.data?.message || "Failed to update tender");
     }
   };
 
+  const statusAction = (t) =>
+    t.status === "ACTIVE" ? (
+      <button onClick={() => changeStatus(t._id, "complete")} className="icon-btn" title="Mark completed" aria-label="Mark completed">
+        <CheckCircle2 className="h-4 w-4" />
+      </button>
+    ) : (
+      <button onClick={() => changeStatus(t._id, "reopen")} className="icon-btn" title="Reopen" aria-label="Reopen">
+        <RotateCcw className="h-4 w-4" />
+      </button>
+    );
+
+  const addButton = (
+    <Link to="/tenders/new" className="btn btn-primary">
+      <Plus className="h-4 w-4" /> Add tender
+    </Link>
+  );
+
   return (
-    <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
-      <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
-          <h1 className="text-xl sm:text-2xl font-semibold">Tenders</h1>
+    <div className="page">
+      <PageHeader title="Tenders" description="Works, budgets and their usage" actions={addButton} />
 
-          <Link
-            to="/tenders/new"
-            className="w-full sm:w-auto text-center px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            + Add Tender
-          </Link>
-        </div>
-
-        {/* Loading Skeleton */}
-        {loading ? (
-          <div className="space-y-4 animate-pulse">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-gray-50 p-4 rounded-xl border">
-                <div className="h-4 bg-gray-300 rounded w-1/3 mb-3"></div>
-                <div className="h-3 bg-gray-200 rounded w-1/2 mb-2"></div>
-                <div className="h-3 bg-gray-200 rounded w-1/4"></div>
-              </div>
+      <div className="card overflow-hidden">
+        <ListToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Search work, department, notice no…"
+          count={loading ? undefined : filtered.length}
+        >
+          <div className="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
+            {FILTERS.map(([value, label]) => (
+              <button
+                key={value}
+                onClick={() => setStatus(value)}
+                className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                  status === value
+                    ? "bg-blue-600 text-white"
+                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                }`}
+              >
+                {label}
+              </button>
             ))}
           </div>
+        </ListToolbar>
+
+        {loading ? (
+          <TableSkeleton />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={FileText}
+            title={tenders.length ? "No matching tenders" : "No tenders yet"}
+            description={tenders.length ? "Try a different search or filter." : "Add a tender to start recording debits."}
+            action={tenders.length ? null : addButton}
+          />
         ) : (
           <>
-            {/* 📱 Mobile Card View */}
-            <div className="space-y-4 sm:hidden">
-              {tenders.map((t) => (
-                <div
-                  key={t._id}
-                  className="border rounded-xl p-4 shadow-sm bg-gray-50"
-                >
-                  <h2 className="font-semibold wrap-break-word">
-                    {t.workName}
-                  </h2>
-
-                  <p className="text-sm text-gray-600 mt-1">₹ {t.workValue}</p>
-
-                  <span
-                    className={`inline-block mt-2 px-2 py-1 rounded text-xs ${
-                      t.status === "ACTIVE"
-                        ? "bg-blue-100 text-blue-700"
-                        : "bg-green-100 text-green-700"
-                    }`}
-                  >
-                    {t.status}
-                  </span>
-
-                  <div className="flex flex-wrap gap-4 mt-3 text-sm">
-                    <Link to={`/tenders/${t._id}`} className="text-blue-600">
-                      View
+            {/* Phone */}
+            <ul className="divide-y divide-gray-100 sm:hidden dark:divide-gray-800">
+              {filtered.map((t) => (
+                <li key={t._id} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <Link to={`/tenders/${t._id}`} className="min-w-0">
+                      <p className="font-medium text-gray-900 dark:text-gray-100">{t.workName}</p>
+                      <p className="muted mt-0.5 text-xs">{t.department}</p>
                     </Link>
-
-                    {t.status === "ACTIVE" && (
-                      <Link
-                        to={`/tenders/${t._id}/edit`}
-                        className="text-green-600"
-                      >
-                        Edit
-                      </Link>
-                    )}
-
-                    {t.status === "ACTIVE" && (
-                      <button
-                        onClick={() => markCompleted(t._id)}
-                        className="text-purple-600"
-                      >
-                        Complete
-                      </button>
-                    )}
-
-                    {t.status === "COMPLETED" && (
-                      <button
-                        onClick={() => reopenTender(t._id)}
-                        className="text-orange-600"
-                      >
-                        Reopen
-                      </button>
-                    )}
+                    <StatusBadge status={t.status} />
                   </div>
-                </div>
+                  <div className="flex items-end justify-between">
+                    <div>
+                      <Amount value={t.workValue} className="font-semibold" />
+                      <div className="mt-2">
+                        <UsageBar tender={t} />
+                      </div>
+                    </div>
+                    <RowActions editTo={t.status === "ACTIVE" ? `/tenders/${t._id}/edit` : null}>
+                      {statusAction(t)}
+                    </RowActions>
+                  </div>
+                </li>
               ))}
-            </div>
+            </ul>
 
-            {/* 🖥 Desktop Table View */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50">
+            {/* Desktop */}
+            <div className="table-wrap hidden sm:block">
+              <table className="table">
+                <thead>
                   <tr>
-                    <th className="p-3 text-left">Work</th>
-                    <th className="p-3 text-center">Value</th>
-                    <th className="p-3 text-center">Status</th>
-                    <th className="p-3 text-center">Actions</th>
+                    <th>Work</th>
+                    <th className="num">Work value</th>
+                    <th className="num">Balance</th>
+                    <th>Usage</th>
+                    <th>Status</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
-
                 <tbody>
-                  {tenders.map((t) => (
-                    <tr key={t._id} className="border-t">
-                      <td className="p-3 wrap-break-word">{t.workName}</td>
-
-                      <td className="p-3 text-center">₹ {t.workValue}</td>
-
-                      <td className="p-3 text-center">
-                        <span
-                          className={`px-2 py-1 rounded text-xs ${
-                            t.status === "ACTIVE"
-                              ? "bg-blue-100 text-blue-700"
-                              : "bg-green-100 text-green-700"
-                          }`}
-                        >
-                          {t.status}
-                        </span>
-                      </td>
-
-                      <td className="p-3 flex gap-3 justify-center">
-                        <Link
-                          to={`/tenders/${t._id}`}
-                          className="text-blue-600"
-                        >
-                          View
+                  {filtered.map((t) => (
+                    <tr key={t._id}>
+                      <td className="max-w-xs">
+                        <Link to={`/tenders/${t._id}`} className="font-medium text-gray-900 hover:text-blue-600 dark:text-gray-100">
+                          {t.workName}
                         </Link>
-
-                        {t.status === "ACTIVE" && (
-                          <Link
-                            to={`/tenders/${t._id}/edit`}
-                            className="text-green-600"
-                          >
-                            Edit
-                          </Link>
-                        )}
-
-                        {t.status === "ACTIVE" && (
-                          <button
-                            onClick={() => markCompleted(t._id)}
-                            className="text-purple-600"
-                          >
-                            Complete
-                          </button>
-                        )}
-
-                        {t.status === "COMPLETED" && (
-                          <button
-                            onClick={() => reopenTender(t._id)}
-                            className="text-orange-600"
-                          >
-                            Reopen
-                          </button>
-                        )}
+                        <p className="muted mt-0.5 truncate text-xs">
+                          {t.department} · {t.tenderNoticeNo}
+                        </p>
+                      </td>
+                      <td className="num font-medium">
+                        <Amount value={t.workValue} />
+                      </td>
+                      <td className="num">
+                        <Amount value={t.balance} />
+                      </td>
+                      <td>
+                        <UsageBar tender={t} />
+                      </td>
+                      <td>
+                        <StatusBadge status={t.status} />
+                      </td>
+                      <td>
+                        <RowActions
+                          viewTo={`/tenders/${t._id}`}
+                          editTo={t.status === "ACTIVE" ? `/tenders/${t._id}/edit` : null}
+                        >
+                          {statusAction(t)}
+                        </RowActions>
                       </td>
                     </tr>
                   ))}

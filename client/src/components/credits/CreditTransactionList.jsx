@@ -1,5 +1,7 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { BarChart3, FileText, Plus, Printer, Search, Table2, Trash2, Wallet, X } from "lucide-react";
+import toast from "react-hot-toast";
 import axiosInstance from "../../apis/axiosInstance";
 
 import {
@@ -15,23 +17,21 @@ import {
   getDateShortcutRange,
 } from "../../utils/exportPayments";
 
-import DateShortcutBar from "./DateShortcutBar";
 import PaymentFilters from "./PaymentFilters";
 import PaymentSummaryCards from "./PaymentSummaryCards";
 import PaymentAnalytics from "./PaymentAnalytics";
 import PaymentTable from "./PaymentTable";
 import Pagination from "./Pagination";
-import ExportButtons from "./ExportButtons";
+import useTheme from "../../hooks/useTheme";
+import { esc } from "../../utils/format";
+import { EmptyState, PageHeader, TableSkeleton } from "../ui";
+import { ColumnsMenu, DateShortcuts, ExportMenu, FilterChips } from "../report";
 
 function CreditTransactionList() {
   const [credits, setCredits] = useState([]);
   const [loading, setLoading] = useState(true);
-  const navigate = useNavigate();
 
-  // Dark Mode
-  const [darkMode, setDarkMode] = useState(() => {
-    return localStorage.getItem("payment_darkMode") === "true";
-  });
+  const { isDark } = useTheme();
 
   // Views switch: 'TABLE' or 'ANALYTICS'
   const [view, setView] = useState("TABLE");
@@ -55,7 +55,9 @@ function CreditTransactionList() {
           receiptNo: parsed.receiptNo || "",
           searchText: parsed.searchText || "",
         };
-      } catch (e) {}
+      } catch {
+        /* ignore bad saved filters */
+      }
     }
     return {
       fromDate: "",
@@ -88,7 +90,7 @@ function CreditTransactionList() {
     vendor: true,
     paymentMode: true,
     referenceNo: true,
-    status: true,
+    status: false, // every payment is COMPLETED today; available under Columns
     total: true,
   });
 
@@ -123,10 +125,6 @@ function CreditTransactionList() {
   /* ---------------- Cache Caching ---------------- */
 
   useEffect(() => {
-    localStorage.setItem("payment_darkMode", darkMode ? "true" : "false");
-  }, [darkMode]);
-
-  useEffect(() => {
     localStorage.setItem("credit_filters", JSON.stringify(filters));
   }, [filters]);
 
@@ -134,7 +132,9 @@ function CreditTransactionList() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      // Search applies immediately (no Apply click needed)
       setTempFilters((prev) => ({ ...prev, searchText: searchVal }));
+      setFilters((prev) => (prev.searchText === searchVal ? prev : { ...prev, searchText: searchVal }));
     }, 300);
     return () => clearTimeout(timer);
   }, [searchVal]);
@@ -216,7 +216,7 @@ function CreditTransactionList() {
       setSelectedRows((prev) => prev.filter((rowId) => rowId !== c._id));
     } catch (err) {
       console.error(err);
-      alert("Failed to delete payment");
+      toast.error("Failed to delete payment");
     }
   }, []);
 
@@ -229,12 +229,12 @@ function CreditTransactionList() {
       const pdfUrl = URL.createObjectURL(data);
       const newTab = window.open(pdfUrl, "_blank");
       if (!newTab) {
-        alert("Please allow pop-ups to view the receipt.");
+        toast.error("Please allow pop-ups to view the receipt.");
       }
       setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
     } catch (err) {
       console.error(err);
-      alert("Unable to open receipt.");
+      toast.error("Unable to open receipt.");
     }
   }, []);
 
@@ -277,15 +277,13 @@ function CreditTransactionList() {
 
   const handleDateShortcut = (shortcut) => {
     const range = getDateShortcutRange(shortcut);
-    setTempFilters((prev) => ({
-      ...prev,
-      fromDate: range.from,
-      toDate: range.to,
-    }));
+    setTempFilters((prev) => ({ ...prev, fromDate: range.from, toDate: range.to }));
+    setFilters((prev) => ({ ...prev, fromDate: range.from, toDate: range.to }));
   };
 
   const handleClearDates = () => {
     setTempFilters((prev) => ({ ...prev, fromDate: "", toDate: "" }));
+    setFilters((prev) => ({ ...prev, fromDate: "", toDate: "" }));
   };
 
   const toggleSort = (key) => {
@@ -306,11 +304,12 @@ function CreditTransactionList() {
 
   /* ---------------- Exports & Scope mappings ---------------- */
 
-  const getExportData = () => {
-    if (exportScope === "SELECTED") {
+  // `scope` lets the bulk-action bar force "SELECTED" regardless of the dropdown.
+  const getExportData = (scope = exportScope) => {
+    if (scope === "SELECTED") {
       return credits.filter((c) => selectedRows.includes(c._id));
     }
-    if (exportScope === "ALL") {
+    if (scope === "ALL") {
       return credits;
     }
     return sortedCredits;
@@ -335,10 +334,10 @@ function CreditTransactionList() {
     };
   }, [filters, uniqueVendors]);
 
-  const handleExportPDF = () => {
-    const data = getExportData();
+  const handleExportPDF = (scope) => {
+    const data = getExportData(typeof scope === "string" ? scope : undefined);
     if (data.length === 0) {
-      alert("No data available to export.");
+      toast.error("No data available to export.");
       return;
     }
     exportPaymentsToPDF(data, activeFiltersForExport, { visibleColumns });
@@ -347,7 +346,7 @@ function CreditTransactionList() {
   const handleExportExcel = () => {
     const data = getExportData();
     if (data.length === 0) {
-      alert("No data available to export.");
+      toast.error("No data available to export.");
       return;
     }
     exportPaymentsToExcel(data, activeFiltersForExport);
@@ -356,7 +355,7 @@ function CreditTransactionList() {
   const handleExportCSV = () => {
     const data = getExportData();
     if (data.length === 0) {
-      alert("No data available to export.");
+      toast.error("No data available to export.");
       return;
     }
     exportPaymentsCSV(data, { visibleColumns });
@@ -364,10 +363,10 @@ function CreditTransactionList() {
 
   /* ---------------- Printing Report ---------------- */
 
-  const handlePrint = () => {
-    const data = getExportData();
+  const handlePrint = (scope) => {
+    const data = getExportData(typeof scope === "string" ? scope : undefined);
     if (data.length === 0) {
-      alert("No data available to print.");
+      toast.error("No data available to print.");
       return;
     }
     const printWindow = window.open("", "_blank");
@@ -375,7 +374,7 @@ function CreditTransactionList() {
 
     const printStyles = `
       body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; color: #111827; }
-      h1 { font-size: 24px; color: #2563eb; margin-bottom: 5px; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
       h2 { font-size: 14px; color: #4b5563; margin-bottom: 20px; }
       table { border-collapse: collapse; width: 100%; margin-top: 15px; }
       th, td { border: 1px solid #e5e7eb; padding: 10px; text-align: left; font-size: 11px; }
@@ -389,9 +388,9 @@ function CreditTransactionList() {
         (c) => `
       <tr>
         <td>${formatDate(c.paymentDate)}</td>
-        <td><strong>${c.vendorId?.name || "—"}</strong></td>
-        <td>${c.paymentMode || "—"}</td>
-        <td>${c.referenceNo || "—"}</td>
+        <td><strong>${esc(c.vendorId?.name || "—")}</strong></td>
+        <td>${esc(c.paymentMode || "—")}</td>
+        <td>${esc(c.referenceNo || "—")}</td>
         <td>${c.status || "COMPLETED"}</td>
         <td class="text-right font-bold">${formatCurrency(c.totalPaidAmount)}</td>
       </tr>
@@ -411,8 +410,8 @@ function CreditTransactionList() {
           <style>${printStyles}</style>
         </head>
         <body>
-          <h1>Vendor Payments Report</h1>
-          <h2>Generated: ${new Date().toLocaleString()} | Total Records: ${data.length}</h2>
+          <h1>Vendor payments</h1>
+          <h2>Transaction Tracker · Generated ${new Date().toLocaleString("en-IN")} · ${data.length} records</h2>
           <table>
             <thead>
               <tr>
@@ -452,7 +451,7 @@ function CreditTransactionList() {
     const selectedCredits = credits.filter((c) => selectedRows.includes(c._id));
     const instantRows = selectedCredits.filter((c) => c.isInstant);
     if (instantRows.length > 0) {
-      alert(
+      toast.error(
         `Cannot bulk delete payments: ${instantRows.length} selected row(s) were created from instant transactions.`,
       );
       return;
@@ -471,21 +470,21 @@ function CreditTransactionList() {
       );
       setCredits((prev) => prev.filter((c) => !selectedRows.includes(c._id)));
       setSelectedRows([]);
-      alert("Selected payments deleted successfully!");
+      toast.success("Selected payments deleted");
     } catch (err) {
       console.error(err);
-      alert("Failed to delete some selected payments");
+      toast.error("Failed to delete some selected payments");
     } finally {
       setLoading(false);
     }
   };
 
   const handleBulkPrint = () => {
-    handlePrint();
+    handlePrint("SELECTED");
   };
 
   const handleBulkPDF = () => {
-    handleExportPDF();
+    handleExportPDF("SELECTED");
   };
 
   /* ---------------- Active Chips ---------------- */
@@ -538,248 +537,190 @@ function CreditTransactionList() {
     return chips;
   }, [filters]);
 
+  const COLUMN_LABELS = {
+    date: "Date",
+    vendor: "Vendor",
+    paymentMode: "Mode",
+    referenceNo: "Reference",
+    status: "Status",
+    total: "Amount",
+  };
+
+  const hasAnyPayments = credits.length > 0;
+
   return (
-    <div
-      className={`${darkMode ? "dark" : ""} min-h-screen bg-gray-50 dark:bg-gray-950 transition-colors duration-300 p-4 sm:p-6`}
-    >
-      <div className="bg-white dark:bg-gray-900 max-w-7xl mx-auto rounded-2xl shadow-xl border border-gray-150 dark:border-gray-800 p-4 sm:p-6 space-y-8 transition-colors">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-gray-100 dark:border-gray-800 pb-5 gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-gray-100 tracking-tight">
-              Vendor Payment Dashboard
-            </h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              Analyze payment distributions, export invoices, and manage vendor
-              payables
-            </p>
-          </div>
-
-          <div className="flex items-center space-x-3 self-end sm:self-auto">
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              className="p-2.5 rounded-xl border border-gray-305 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition shadow-sm font-semibold cursor-pointer"
-              title="Toggle Dark Mode"
+    <div className="page">
+      <PageHeader
+        title="Payments"
+        description="Money paid to vendors, matched to their oldest unpaid debits"
+        actions={
+          <>
+            <ExportMenu
+              disabled={loading || !hasAnyPayments}
+              onPDF={handleExportPDF}
+              onExcel={handleExportExcel}
+              onCSV={handleExportCSV}
+              onPrint={handlePrint}
             >
-              {darkMode ? "☀️ Light" : "🌙 Dark"}
-            </button>
-            <button
-              onClick={() => navigate("/transactions/credit")}
-              className="bg-blue-600 text-white px-5 py-2.5 rounded-xl hover:bg-blue-700 transition font-bold shadow-md cursor-pointer select-none"
-            >
-              + Add Payment
-            </button>
-          </div>
-        </div>
+              <label className="block text-xs text-gray-500 dark:text-gray-400">
+                Export
+                <select value={exportScope} onChange={(e) => setExportScope(e.target.value)} className="input mt-1 py-1 text-xs">
+                  <option value="FILTERED">Filtered payments</option>
+                  {selectedRows.length > 0 && <option value="SELECTED">Selected rows ({selectedRows.length})</option>}
+                  <option value="ALL">All payments</option>
+                </select>
+              </label>
+            </ExportMenu>
+            <Link to="/transactions/credit" className="btn btn-primary">
+              <Plus className="h-4 w-4" /> Record payment
+            </Link>
+          </>
+        }
+      />
 
-        {/* Search input Box */}
-        <div className="flex flex-col space-y-1.5 bg-gray-50 dark:bg-gray-900 p-4 rounded-xl border dark:border-gray-800">
-          <label className="text-xs font-extrabold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-            Debounced search query
-          </label>
-          <input
-            type="text"
-            className="w-full border border-gray-300 dark:border-gray-700 rounded-lg p-2.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm h-11 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Search payments by name, mode, remarks, reference no, date..."
-            value={searchVal}
-            onChange={(e) => setSearchVal(e.target.value)}
+      <PaymentSummaryCards summary={summary} />
+
+      {/* Quick filters */}
+      <div className="card card-body space-y-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              type="search"
+              className="input pl-9"
+              placeholder="Search vendor, mode, reference, notes…"
+              value={searchVal}
+              onChange={(e) => setSearchVal(e.target.value)}
+            />
+          </div>
+          <DateShortcuts
+            onSelect={handleDateShortcut}
+            onClear={handleClearDates}
+            hasDates={!!(filters.fromDate || filters.toDate)}
+            shortcuts={[
+              ["today", "Today"],
+              ["last7Days", "Last 7 days"],
+              ["thisMonth", "This month"],
+              ["lastMonth", "Last month"],
+              ["thisQuarter", "This quarter"],
+              ["thisFinancialYear", "This FY"],
+            ]}
           />
         </div>
+        <FilterChips chips={activeChips} onRemove={handleRemoveChip} onClearAll={handleResetFilters} />
+      </div>
 
-        {/* Date Shortcut Chips */}
-        <DateShortcutBar
-          onShortcutSelect={handleDateShortcut}
-          onClearDates={handleClearDates}
-        />
-        {/* Collapsible Filter Panel */}
-        <PaymentFilters
-          tempFilters={tempFilters}
-          setTempFilters={setTempFilters}
-          onApply={handleApplyFilters}
-          onReset={handleResetFilters}
-          vendorOptions={vendorOptions}
-          paymentModeOptions={paymentModeOptions}
-        />
+      <PaymentFilters
+        tempFilters={tempFilters}
+        setTempFilters={setTempFilters}
+        onApply={handleApplyFilters}
+        onReset={handleResetFilters}
+        vendorOptions={vendorOptions}
+        paymentModeOptions={paymentModeOptions}
+      />
 
-        {/* Active Filter Chips */}
-        {activeChips.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 bg-blue-50/30 dark:bg-blue-950/10 border border-blue-100/50 dark:border-blue-900/30 p-3 rounded-xl">
-            <span className="text-xs font-extrabold text-blue-600 dark:text-blue-400 uppercase tracking-wider mr-1">
-              Active Filter Conditions:
-            </span>
-            {activeChips.map((chip) => (
-              <span
-                key={chip.key}
-                className="flex items-center space-x-1 px-3 py-1 text-xs rounded-full bg-blue-100 dark:bg-blue-950 border border-blue-200 dark:border-blue-900 text-blue-800 dark:text-blue-300 font-semibold"
+      {/* Results */}
+      <div className="card overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-2.5 dark:border-gray-800">
+          <div className="inline-flex rounded-lg border border-gray-200 p-0.5 dark:border-gray-700">
+            {[
+              ["TABLE", "Table", Table2],
+              ["ANALYTICS", "Analytics", BarChart3],
+            ].map(([key, label, icon]) => {
+              const Icon = icon;
+              return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setView(key)}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  view === key
+                    ? "bg-blue-600 text-white"
+                    : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                }`}
               >
-                <span>{chip.label}</span>
-                <button
-                  onClick={() => handleRemoveChip(chip.key)}
-                  className="hover:text-red-500 font-bold focus:outline-none transition-colors ml-1 w-4 h-4 rounded-full hover:bg-red-50 dark:hover:bg-red-950 flex items-center justify-center cursor-pointer"
-                >
-                  &times;
-                </button>
-              </span>
-            ))}
+                <Icon className="h-3.5 w-3.5" /> {label}
+              </button>
+              );
+            })}
           </div>
-        )}
-
-        {/* Summary Metric Dashboard Grid */}
-        <PaymentSummaryCards summary={summary} />
-
-        {/* Tab switch navigation */}
-        <div className="flex gap-2 border-b border-gray-200 dark:border-gray-800 pb-px">
-          <button
-            onClick={() => setView("TABLE")}
-            className={`px-5 py-3 font-bold text-sm border-b-2 transition-all -mb-px select-none cursor-pointer ${
-              view === "TABLE"
-                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400 font-extrabold"
-                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-300"
-            }`}
-          >
-            Payments Database Grid
-          </button>
-          <button
-            onClick={() => setView("ANALYTICS")}
-            className={`px-5 py-3 font-bold text-sm border-b-2 transition-all -mb-px select-none cursor-pointer ${
-              view === "ANALYTICS"
-                ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400 font-extrabold"
-                : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-300"
-            }`}
-          >
-            Visual Analytics Tab
-          </button>
+          {view === "TABLE" && (
+            <div className="hidden md:block">
+              <ColumnsMenu columns={COLUMN_LABELS} visible={visibleColumns} onToggle={toggleColumnVisibility} />
+            </div>
+          )}
         </div>
 
-        {/* Main Tab Render Body */}
         {loading ? (
-          <div className="space-y-4 animate-pulse">
-            {[...Array(5)].map((_, i) => (
-              <div
-                key={i}
-                className="bg-gray-50 dark:bg-gray-800 p-4 rounded-xl border dark:border-gray-700"
-              >
-                <div className="h-4 bg-gray-300 dark:bg-gray-700 rounded w-1/4 mb-3"></div>
-                <div className="h-3 bg-gray-200 dark:bg-gray-800 rounded w-1/2 mb-2"></div>
-                <div className="h-3 bg-gray-200 dark:bg-gray-800 rounded w-1/3"></div>
-              </div>
-            ))}
-          </div>
+          <TableSkeleton />
         ) : filteredCredits.length === 0 ? (
-          <div className="text-center p-16 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-2xl space-y-2">
-            <span className="text-4xl block">🔍</span>
-            <p className="font-bold text-gray-800 dark:text-gray-200 text-lg">
-              No records found matching filters
-            </p>
-            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
-              Try modifying date shortcuts, search keywords, or preset dropdowns
-              to locate specific payments.
-            </p>
-          </div>
-        ) : (
+          <EmptyState
+            icon={Wallet}
+            title={hasAnyPayments ? "No payments match these filters" : "No payments yet"}
+            description={hasAnyPayments ? "Change or clear the filters." : "Record a payment to a vendor to see it here."}
+            action={
+              hasAnyPayments ? (
+                <button onClick={handleResetFilters} className="btn btn-secondary">
+                  Clear filters
+                </button>
+              ) : (
+                <Link to="/transactions/credit" className="btn btn-primary">
+                  <Plus className="h-4 w-4" /> Record payment
+                </Link>
+              )
+            }
+          />
+        ) : view === "TABLE" ? (
           <>
-            {view === "TABLE" && (
-              <div className="space-y-5 animate-fadeIn">
-                {/* Export controls toolbar */}
-                <ExportButtons
-                  onExportPDF={handleExportPDF}
-                  onExportExcel={handleExportExcel}
-                  onExportCSV={handleExportCSV}
-                  onPrint={handlePrint}
-                  visibleColumns={visibleColumns}
-                  onToggleColumn={toggleColumnVisibility}
-                  hasSelected={selectedRows.length > 0}
-                  exportScope={exportScope}
-                  setExportScope={setExportScope}
-                  disabled={sortedCredits.length === 0}
-                />
-
-                {/* Database Table layout */}
-                <PaymentTable
-                  credits={paginatedCredits}
-                  summary={summary}
-                  sortKey={sortKey}
-                  sortDirection={sortDirection}
-                  onSort={toggleSort}
-                  visibleColumns={visibleColumns}
-                  selectedRows={selectedRows}
-                  setSelectedRows={setSelectedRows}
-                  onView={(id) => navigate(`/transactions/credit/${id}`)}
-                  onEdit={(c) => navigate(`/transactions/credit/edit/${c._id}`)}
-                  onReceipt={handleReceipt}
-                  onDelete={handleDelete}
-                  isInstantCheck={isInstantCheck}
-                />
-
-                {/* Pagination */}
-                <Pagination
-                  page={page}
-                  totalPages={totalPages}
-                  totalItems={sortedCredits.length}
-                  onPageChange={setPage}
-                  limit={limit}
-                  onLimitChange={setLimit}
-                />
-              </div>
-            )}
-
-            {view === "ANALYTICS" && (
-              <div className="animate-fadeIn">
-                <PaymentAnalytics
-                  credits={filteredCredits}
-                  insights={analyticsInsights}
-                  darkMode={darkMode}
-                />
-              </div>
-            )}
+            <PaymentTable
+              credits={paginatedCredits}
+              summary={summary}
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              onSort={toggleSort}
+              visibleColumns={visibleColumns}
+              selectedRows={selectedRows}
+              setSelectedRows={setSelectedRows}
+              onReceipt={handleReceipt}
+              onDelete={handleDelete}
+              isInstantCheck={isInstantCheck}
+            />
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={sortedCredits.length}
+              onPageChange={setPage}
+              limit={limit}
+              onLimitChange={setLimit}
+            />
           </>
-        )}
-
-        {/* Floating/Sticky Bulk Actions Bar */}
-        {selectedRows.length > 0 && (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-blue-600 dark:bg-blue-800 text-white px-5 py-4 rounded-2xl shadow-2xl flex items-center justify-between space-x-6 z-50 animate-slideUp border border-blue-400/30 dark:border-blue-900 w-[90%] max-w-xl">
-            <div className="flex items-center space-x-2">
-              <span className="flex h-3 w-3 rounded-full bg-green-400 animate-pulse" />
-              <p className="text-xs sm:text-sm font-bold truncate">
-                {selectedRows.length} payment(s) selected
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleBulkPDF}
-                className="bg-white/20 hover:bg-white/30 text-white font-bold rounded-lg px-2.5 py-1.5 text-xs transition cursor-pointer"
-                title="Combine selected into single PDF report"
-              >
-                Combined PDF
-              </button>
-              <button
-                type="button"
-                onClick={handleBulkPrint}
-                className="bg-white/20 hover:bg-white/30 text-white font-bold rounded-lg px-2.5 py-1.5 text-xs transition cursor-pointer"
-                title="Print selected list"
-              >
-                Print Selected
-              </button>
-              <button
-                type="button"
-                onClick={handleBulkDelete}
-                className="bg-red-500 hover:bg-red-650 text-white font-bold rounded-lg px-2.5 py-1.5 text-xs transition cursor-pointer"
-                title="Delete selected entries"
-              >
-                Delete Selected
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedRows([])}
-                className="text-white hover:underline text-xs font-bold pl-1 cursor-pointer select-none"
-              >
-                Cancel
-              </button>
-            </div>
+        ) : (
+          <div className="bg-gray-50 p-4 sm:p-5 dark:bg-gray-950/40">
+            <PaymentAnalytics credits={filteredCredits} insights={analyticsInsights} darkMode={isDark} />
           </div>
         )}
       </div>
+
+      {/* Bulk actions */}
+      {selectedRows.length > 0 && (
+        <div className="fixed bottom-6 left-1/2 z-40 flex w-[92%] max-w-xl -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">{selectedRows.length} selected</p>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={handleBulkPDF} className="btn btn-secondary btn-sm" title="Export selected as one PDF">
+              <FileText className="h-3.5 w-3.5" /> PDF
+            </button>
+            <button type="button" onClick={handleBulkPrint} className="btn btn-secondary btn-sm">
+              <Printer className="h-3.5 w-3.5" /> Print
+            </button>
+            <button type="button" onClick={handleBulkDelete} className="btn btn-danger btn-sm">
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </button>
+            <button type="button" onClick={() => setSelectedRows([])} className="icon-btn" aria-label="Clear selection">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

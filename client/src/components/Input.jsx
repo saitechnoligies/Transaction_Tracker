@@ -1,5 +1,3 @@
-import React from "react";
-
 function Input({
   label,
   name,
@@ -13,22 +11,30 @@ function Input({
   readOnly = false,
   value,
   onChange,
+  className = "",
+  hint,
+  list,
 }) {
   const isRHF = !!register;
+  const error = errors?.[name];
 
   return (
-    <div className="w-full max-w-full space-y-1.5">
-      <label className="block text-sm font-medium text-gray-700">
-        {label}
-        {required && <span className="text-red-600"> *</span>}
-      </label>
+    <div className="w-full">
+      {label && (
+        <label htmlFor={name} className="label">
+          {label}
+          {required && <span className="text-red-500"> *</span>}
+        </label>
+      )}
 
       <input
+        id={name}
         type={type}
         // Browsers default number inputs to step=1, which rejects decimals
         // like 12.5 on submit. Allow any decimal unless a step is given.
         step={step ?? (type === "number" ? "any" : undefined)}
         placeholder={placeholder}
+        list={list}
         disabled={disabled}
         readOnly={readOnly}
         value={isRHF ? undefined : value}
@@ -38,32 +44,11 @@ function Input({
               required: required ? `${label} is required` : false,
             })
           : {})}
-        className={`
-          w-full max-w-full box-border
-          rounded-lg border
-          px-3 py-2.5
-          text-sm
-          transition
-          ${
-            disabled
-              ? "bg-gray-100 text-gray-500 cursor-not-allowed"
-              : "bg-white"
-          }
-          ${
-            errors?.[name]
-              ? "border-red-500 focus:ring-2 focus:ring-red-200"
-              : "border-gray-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
-          }
-          placeholder-gray-400
-          outline-none
-        `}
+        className={`input ${error ? "input-error" : ""} ${className}`}
       />
 
-      {errors?.[name] && (
-        <p className="text-xs text-red-600 wrap-break-word">
-          {errors[name].message}
-        </p>
-      )}
+      {hint && !error && <p className="muted mt-1 text-xs">{hint}</p>}
+      {error && <p className="field-error">{error.message}</p>}
     </div>
   );
 }

@@ -1,148 +1,122 @@
-import { useEffect, useState } from "react";
-import axiosInstance from "../../apis/axiosInstance";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { Plus, Users } from "lucide-react";
+import toast from "react-hot-toast";
+import axiosInstance from "../../apis/axiosInstance";
+import { Badge, EmptyState, PageHeader, TableSkeleton } from "../ui";
+import ListToolbar from "../ListToolbar";
+import RowActions from "../RowActions";
+
+const TYPE_TONE = { Vendor: "blue", Client: "green", Contractor: "purple" };
 
 function ContactList() {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     axiosInstance
       .get("/contact")
       .then((res) => setContacts(res.data))
+      .catch(() => toast.error("Failed to load contacts"))
       .finally(() => setLoading(false));
   }, []);
 
-  const handleDelete = async (id) => {
-    const confirmDelete = window.confirm(
-      "Are you sure you want to delete this contact?",
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return contacts;
+    return contacts.filter((c) =>
+      [c.name, c.phone, c.email, c.contactType].some((v) => v?.toLowerCase().includes(q)),
     );
-    if (!confirmDelete) return;
+  }, [contacts, search]);
 
+  const handleDelete = async (id) => {
+    if (!window.confirm("Delete this contact?")) return;
     try {
       await axiosInstance.delete(`/contact/${id}`);
-
-      // Remove from UI instantly
       setContacts((prev) => prev.filter((c) => c._id !== id));
+      toast.success("Contact deleted");
     } catch (error) {
-      console.error("Delete failed:", error);
-      alert("Failed to delete contact");
+      toast.error(error.response?.data?.message || "Failed to delete contact");
     }
   };
 
+  const addButton = (
+    <Link to="/contacts/new" className="btn btn-primary">
+      <Plus className="h-4 w-4" /> Add contact
+    </Link>
+  );
+
   return (
-    <div className="min-h-screen bg-gray-100 p-4 sm:p-6">
-      <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
+    <div className="page">
+      <PageHeader title="Contacts" description="Vendors, clients and contractors" actions={addButton} />
 
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
-          <h1 className="text-xl sm:text-2xl font-semibold text-gray-800">
-            Contacts
-          </h1>
+      <div className="card overflow-hidden">
+        <ListToolbar
+          search={search}
+          onSearch={setSearch}
+          placeholder="Search name, phone, email…"
+          count={loading ? undefined : filtered.length}
+        />
 
-          <Link
-            to="/contacts/new"
-            className="w-full sm:w-auto text-center px-5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700"
-          >
-            + Add Contact
-          </Link>
-        </div>
-
-        {/* Loading Skeleton */}
         {loading ? (
-          <div className="space-y-4">
-            {[...Array(5)].map((_, i) => (
-              <div
-                key={i}
-                className="animate-pulse bg-gray-50 p-4 rounded-xl border"
-              >
-                <div className="h-4 bg-gray-300 rounded w-1/3 mb-3"></div>
-                <div className="h-3 bg-gray-200 rounded w-1/2 mb-2"></div>
-                <div className="h-3 bg-gray-200 rounded w-1/4"></div>
-              </div>
-            ))}
-          </div>
-        ) : contacts.length === 0 ? (
-          <p className="text-gray-500">No contacts found</p>
+          <TableSkeleton />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title={contacts.length ? "No matching contacts" : "No contacts yet"}
+            description={contacts.length ? "Try a different search." : "Add your first vendor or client."}
+            action={contacts.length ? null : addButton}
+          />
         ) : (
           <>
-            {/* 📱 Mobile Card View */}
-            <div className="space-y-4 sm:hidden">
-              {contacts.map((c) => (
-                <div
-                  key={c._id}
-                  className="border rounded-xl p-4 shadow-sm bg-gray-50"
-                >
-                  <h2 className="font-semibold text-gray-800">
-                    {c.name}
-                  </h2>
-                  <p className="text-sm text-gray-600 mt-1">
-                    Type: {c.contactType}
-                  </p>
-                  <p className="text-sm text-gray-600">
-                    Phone: {c.phone}
-                  </p>
-
-                  <div className="flex gap-4 mt-3 text-sm">
-                    <Link
-                      to={`/contacts/${c._id}`}
-                      className="text-blue-600 hover:underline"
-                    >
-                      View
-                    </Link>
-                    <Link
-                      to={`/contacts/${c._id}/edit`}
-                      className="text-green-600 hover:underline"
-                    >
-                      Edit
-                    </Link>
-                    <button
-                      onClick={() => handleDelete(c._id)}
-                      className="text-red-600 hover:underline"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
+            {/* Phone */}
+            <ul className="divide-y divide-gray-100 sm:hidden dark:divide-gray-800">
+              {filtered.map((c) => (
+                <li key={c._id} className="flex items-start justify-between gap-3 p-4">
+                  <Link to={`/contacts/${c._id}`} className="min-w-0">
+                    <p className="truncate font-medium text-gray-900 dark:text-gray-100">{c.name}</p>
+                    <p className="muted mt-0.5 text-xs">{c.phone}</p>
+                    <div className="mt-2">
+                      <Badge tone={TYPE_TONE[c.contactType]}>{c.contactType}</Badge>
+                    </div>
+                  </Link>
+                  <RowActions editTo={`/contacts/${c._id}/edit`} onDelete={() => handleDelete(c._id)} />
+                </li>
               ))}
-            </div>
+            </ul>
 
-            {/* 🖥 Desktop Table View */}
-            <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full border-collapse">
+            {/* Desktop */}
+            <div className="table-wrap hidden sm:block">
+              <table className="table">
                 <thead>
-                  <tr className="bg-gray-50 text-left">
-                    <th className="p-3">Name</th>
-                    <th className="p-3">Type</th>
-                    <th className="p-3">Phone</th>
-                    <th className="p-3">Actions</th>
+                  <tr>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Phone</th>
+                    <th>Email</th>
+                    <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {contacts.map((c) => (
-                    <tr key={c._id} className="border-t">
-                      <td className="p-3">{c.name}</td>
-                      <td className="p-3">{c.contactType}</td>
-                      <td className="p-3">{c.phone}</td>
-                      <td className="p-3 flex gap-3">
-                        <Link
-                          to={`/contacts/${c._id}`}
-                          className="text-blue-600 hover:underline"
-                        >
-                          View
+                  {filtered.map((c) => (
+                    <tr key={c._id}>
+                      <td>
+                        <Link to={`/contacts/${c._id}`} className="font-medium text-gray-900 hover:text-blue-600 dark:text-gray-100">
+                          {c.name}
                         </Link>
-                        <Link
-                          to={`/contacts/${c._id}/edit`}
-                          className="text-green-600 hover:underline"
-                        >
-                          Edit
-                        </Link>
-                        <button
-                          onClick={() => handleDelete(c._id)}
-                          className="text-red-600 hover:underline"
-                        >
-                          Delete
-                        </button>
+                      </td>
+                      <td>
+                        <Badge tone={TYPE_TONE[c.contactType]}>{c.contactType}</Badge>
+                      </td>
+                      <td className="tabular-nums">{c.phone}</td>
+                      <td className="muted">{c.email || "—"}</td>
+                      <td>
+                        <RowActions
+                          viewTo={`/contacts/${c._id}`}
+                          editTo={`/contacts/${c._id}/edit`}
+                          onDelete={() => handleDelete(c._id)}
+                        />
                       </td>
                     </tr>
                   ))}

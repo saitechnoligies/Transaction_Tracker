@@ -1,5 +1,6 @@
+// Must be the first import: @clerk/express reads its keys when imported.
+import "dotenv/config";
 import express from "express";
-import dotenv from "dotenv";
 import mongoose from "mongoose";
 import cors from "cors";
 import { clerkMiddleware } from "@clerk/express";
@@ -13,7 +14,6 @@ import CreditApp from "./apis/CreditTransactionApi.js";
 import LedgerApp from "./apis/LedgerApi.js";
 import { fixContactEmailIndex } from "./utils/migrations.js";
 
-dotenv.config();
 
 const app = express();
 

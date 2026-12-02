@@ -144,43 +144,42 @@ export default function PaymentAnalytics({ credits = [], insights = {}, darkMode
   // If no data exists show "No analytics available"
   if (safeCredits.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-16 border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 rounded-2xl shadow-sm text-center">
-        <span className="text-5xl block animate-bounce" role="img" aria-label="No data">📊</span>
-        <p className="font-extrabold text-gray-900 dark:text-gray-100 text-lg mt-4">No analytics available</p>
+      <div className="card flex flex-col items-center justify-center p-14 text-center">
+        <p className="font-semibold text-gray-900 dark:text-gray-100 text-lg mt-4">No analytics available</p>
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 max-w-xs">Record payments in the database to display dynamic spending visualisations.</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* KPI Analytical Insights list */}
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 shadow-sm space-y-4">
-        <h3 className="text-sm font-extrabold text-gray-500 dark:text-gray-400 uppercase tracking-wider select-none">Analytical Insights</h3>
+      <div className="card card-body space-y-3">
+        <h3 className="card-title">Analytical Insights</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           
-          <div className="p-5 bg-gray-50 dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-800 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-            <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Largest vs Smallest</span>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/60">
+            <span className="muted text-xs font-medium uppercase tracking-wider">Largest vs Smallest</span>
             <p className="text-sm font-semibold mt-2 text-gray-900 dark:text-gray-100">
-              Max: <span className="font-mono text-blue-700 dark:text-blue-400">{formatCurrency(largestVal)}</span>
+              Max: <span className="tabular-nums text-gray-900 dark:text-gray-100">{formatCurrency(largestVal)}</span>
             </p>
             <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-              Min: <span className="font-mono text-blue-700 dark:text-blue-400">{formatCurrency(smallestVal)}</span>
+              Min: <span className="tabular-nums text-gray-900 dark:text-gray-100">{formatCurrency(smallestVal)}</span>
             </p>
           </div>
 
-          <div className="p-5 bg-gray-50 dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-800 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-            <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Average Frequency Spend</span>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/60">
+            <span className="muted text-xs font-medium uppercase tracking-wider">Average Frequency Spend</span>
             <p className="text-sm font-semibold mt-2 text-gray-900 dark:text-gray-100">
-              Daily Avg: <span className="font-mono text-blue-700 dark:text-blue-400">{formatCurrency(avgDailyVal)}</span>
+              Daily Avg: <span className="tabular-nums text-gray-900 dark:text-gray-100">{formatCurrency(avgDailyVal)}</span>
             </p>
             <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-              Monthly Avg: <span className="font-mono text-blue-700 dark:text-blue-400">{formatCurrency(avgMonthlyVal)}</span>
+              Monthly Avg: <span className="tabular-nums text-gray-900 dark:text-gray-100">{formatCurrency(avgMonthlyVal)}</span>
             </p>
           </div>
 
-          <div className="p-5 bg-gray-50 dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-800 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-            <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Top Vendor & Mode</span>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/60">
+            <span className="muted text-xs font-medium uppercase tracking-wider">Top Vendor & Mode</span>
             <p className="text-sm font-semibold mt-2 text-gray-900 dark:text-gray-100 truncate" title={insights?.topVendor}>
               Vendor: {insights?.topVendor || "—"}
             </p>
@@ -189,34 +188,34 @@ export default function PaymentAnalytics({ credits = [], insights = {}, darkMode
             </p>
           </div>
 
-          <div className="p-5 bg-gray-50 dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-800 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-            <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Current Periods Payments</span>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/60">
+            <span className="muted text-xs font-medium uppercase tracking-wider">Current Periods Payments</span>
             <p className="text-sm font-semibold mt-2 text-gray-900 dark:text-gray-100">
-              Today: <span className="font-mono text-green-700 dark:text-green-400">{formatCurrency(todayVal)}</span>
+              Today: <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(todayVal)}</span>
             </p>
             <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-              This Week: <span className="font-mono text-green-700 dark:text-green-400">{formatCurrency(weekVal)}</span>
+              This Week: <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(weekVal)}</span>
             </p>
           </div>
 
-          <div className="p-5 bg-gray-50 dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-800 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-            <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Growth / Peak Performer</span>
+          <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900/60">
+            <span className="muted text-xs font-medium uppercase tracking-wider">Growth / Peak Performer</span>
             <p className="text-sm font-semibold mt-2 text-gray-900 dark:text-gray-100 truncate" title={insights?.fastestGrowingVendor}>
               Top Avg: {insights?.fastestGrowingVendor || "—"}
             </p>
             <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-              Frequent Mode: <span className="text-blue-700 dark:text-blue-400 font-bold">{usedMode}</span>
+              Frequent Mode: <span className="text-gray-900 dark:text-gray-100 font-bold">{usedMode}</span>
             </p>
           </div>
         </div>
       </div>
 
       {/* 2x3 Chart Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         
         {/* Monthly Payment Trend */}
-        <div className="bg-white dark:bg-gray-900 p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-3 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-          <h4 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Monthly Payment Trend</h4>
+        <div className="card card-body space-y-3">
+          <h4 className="card-title">Monthly Payment Trend</h4>
           <div className="h-72 w-full">
             {monthlyData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -241,8 +240,8 @@ export default function PaymentAnalytics({ credits = [], insights = {}, darkMode
         </div>
 
         {/* Top 10 Vendors by Amount */}
-        <div className="bg-white dark:bg-gray-900 p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-3 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-          <h4 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Top 10 Vendors by Amount</h4>
+        <div className="card card-body space-y-3">
+          <h4 className="card-title">Top 10 Vendors by Amount</h4>
           <div className="h-72 w-full">
             {topVendorsData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -265,8 +264,8 @@ export default function PaymentAnalytics({ credits = [], insights = {}, darkMode
         </div>
 
         {/* Payment Mode Distribution */}
-        <div className="bg-white dark:bg-gray-900 p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-3 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-          <h4 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Payment Mode Distribution</h4>
+        <div className="card card-body space-y-3">
+          <h4 className="card-title">Payment Mode Distribution</h4>
           <div className="h-72 w-full">
             {modeData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -295,8 +294,8 @@ export default function PaymentAnalytics({ credits = [], insights = {}, darkMode
         </div>
 
         {/* Weekly Payment Trend */}
-        <div className="bg-white dark:bg-gray-900 p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-3 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-          <h4 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Weekly Payment Trend</h4>
+        <div className="card card-body space-y-3">
+          <h4 className="card-title">Weekly Payment Trend</h4>
           <div className="h-72 w-full">
             {weeklyData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -316,8 +315,8 @@ export default function PaymentAnalytics({ credits = [], insights = {}, darkMode
         </div>
 
         {/* Daily Payment Trend */}
-        <div className="bg-white dark:bg-gray-900 p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-3 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-          <h4 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Daily Payment Trend (Last 15 active days)</h4>
+        <div className="card card-body space-y-3">
+          <h4 className="card-title">Daily Payment Trend (Last 15 active days)</h4>
           <div className="h-72 w-full">
             {dailyData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
@@ -337,8 +336,8 @@ export default function PaymentAnalytics({ credits = [], insights = {}, darkMode
         </div>
 
         {/* Payment Heatmap */}
-        <div className="bg-white dark:bg-gray-900 p-5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-3 transition duration-300 hover:scale-[1.02] hover:shadow-md">
-          <h4 className="text-sm font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">Payment Heatmap (Day-of-Week distribution)</h4>
+        <div className="card card-body space-y-3">
+          <h4 className="card-title">Payment Heatmap (Day-of-Week distribution)</h4>
           <div className="h-72 w-full">
             {heatmapData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">

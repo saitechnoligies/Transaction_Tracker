@@ -29,6 +29,12 @@ TenderApp.post("/newtender", requireAuth(), async (req, res) => {
       tendererName,
       tenderValue,
       tenderPercentage,
+      emd1,
+      emd1_5,
+      fsd,
+      mbookNumber,
+      chequeMeasureDate,
+      liabilityPeriodEnd,
     } = req.body;
 
     // Calculate securely on backend (rounded to paise)
@@ -45,7 +51,12 @@ TenderApp.post("/newtender", requireAuth(), async (req, res) => {
       tenderValue,
       tenderPercentage,
       workValue,
-      balance: workValue,
+      emd1,
+      emd1_5,
+      fsd,
+      mbookNumber,
+      chequeMeasureDate,
+      liabilityPeriodEnd,
       status: "ACTIVE",
     });
 

@@ -1,1 +1,183 @@
 @import "tailwindcss";
+
+/* Dark mode follows the `dark` class on <html> (set by useTheme),
+   not the OS setting, so the toggle in the top bar controls every screen. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif;
+}
+
+/* ------------------------------------------------------------------ */
+/* Base                                                                */
+/* ------------------------------------------------------------------ */
+@layer base {
+  html {
+    @apply bg-gray-50 text-gray-900 antialiased;
+    color-scheme: light;
+  }
+  html.dark {
+    @apply bg-gray-950 text-gray-100;
+    color-scheme: dark;
+  }
+  body {
+    @apply font-sans text-sm;
+  }
+  /* Hide number spinners – amounts are typed, not clicked */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Design system – use these classes (or components/ui) on every screen */
+/* ------------------------------------------------------------------ */
+@layer components {
+  /* Page shells */
+  .page {
+    @apply mx-auto w-full max-w-7xl space-y-6;
+  }
+  .page-narrow {
+    @apply mx-auto w-full max-w-4xl space-y-6;
+  }
+
+  /* Surfaces */
+  .card {
+    @apply rounded-xl border border-gray-200 bg-white shadow-sm
+      dark:border-gray-800 dark:bg-gray-900;
+  }
+  .card-body {
+    @apply p-5 sm:p-6;
+  }
+  .card-header {
+    @apply flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4
+      sm:px-6 dark:border-gray-800;
+  }
+  .card-title {
+    @apply text-base font-semibold text-gray-900 dark:text-gray-100;
+  }
+  .section-title {
+    @apply mb-4 text-xs font-semibold uppercase tracking-wider text-gray-500
+      dark:text-gray-400;
+  }
+  .muted {
+    @apply text-gray-500 dark:text-gray-400;
+  }
+
+  /* Buttons */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg
+      px-4 py-2 text-sm font-medium transition-colors
+      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+  .btn-primary {
+    @apply bg-blue-600 text-white shadow-sm hover:bg-blue-700;
+  }
+  .btn-secondary {
+    @apply border border-gray-300 bg-white text-gray-700 shadow-sm hover:bg-gray-50
+      dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800;
+  }
+  .btn-danger {
+    @apply bg-red-600 text-white shadow-sm hover:bg-red-700;
+  }
+  .btn-success {
+    @apply bg-emerald-600 text-white shadow-sm hover:bg-emerald-700;
+  }
+  .btn-ghost {
+    @apply text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800;
+  }
+  .icon-btn {
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500
+      transition-colors hover:bg-gray-100 hover:text-gray-900
+      dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100;
+  }
+  .icon-btn-danger {
+    @apply hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400;
+  }
+
+  /* Forms */
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300;
+  }
+  .input {
+    @apply block w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm
+      text-gray-900 shadow-sm outline-none transition placeholder:text-gray-400
+      focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20
+      disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500
+      [&:is(input,textarea):read-only]:bg-gray-50
+      dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100
+      dark:placeholder:text-gray-500 dark:[&:is(input,textarea):read-only]:bg-gray-900
+      dark:disabled:bg-gray-900;
+  }
+  .input-error {
+    @apply border-red-500 focus:border-red-500 focus:ring-red-500/20;
+  }
+  .field-error {
+    @apply mt-1 text-xs text-red-600 dark:text-red-400;
+  }
+
+  /* Tables */
+  .table-wrap {
+    @apply overflow-x-auto;
+  }
+  .table {
+    @apply w-full text-left text-sm;
+  }
+  .table thead th {
+    @apply whitespace-nowrap border-b border-gray-200 bg-gray-50 px-4 py-3 text-xs
+      font-semibold uppercase tracking-wider text-gray-500
+      dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-400;
+  }
+  .table tbody td {
+    @apply border-b border-gray-100 px-4 py-3 text-gray-700
+      dark:border-gray-800 dark:text-gray-300;
+  }
+  .table tbody tr {
+    @apply transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/40;
+  }
+  .table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+  .num {
+    @apply text-right tabular-nums;
+  }
+
+  /* Badges */
+  .badge {
+    @apply inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium;
+  }
+  .badge-gray {
+    @apply bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300;
+  }
+  .badge-blue {
+    @apply bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300;
+  }
+  .badge-green {
+    @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300;
+  }
+  .badge-amber {
+    @apply bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300;
+  }
+  .badge-red {
+    @apply bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300;
+  }
+  .badge-purple {
+    @apply bg-purple-50 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300;
+  }
+
+  /* Links inside tables / text */
+  .link {
+    @apply font-medium text-blue-600 hover:text-blue-700 hover:underline
+      dark:text-blue-400 dark:hover:text-blue-300;
+  }
+}

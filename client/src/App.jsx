@@ -1,6 +1,6 @@
 import "./App.css";
 import { useInitUser } from "./hooks/useInitUser";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router-dom";
 import RootLayout from "./pages/RootLayout";
 import SignInPage from "./pages/SignInPage";
 import SignUpPage from "./pages/SignUpPage";
@@ -22,8 +22,6 @@ import DebitTransactionList from "./components/debits/DebitTransactionList";
 import AddDebitTransaction from "./components/debits/AddDebitTransaction";
 import ViewDebitTransaction from "./components/debits/ViewDebitTransaction";
 import ViewCreditTransaction from "./components/credits/ViewCreditTransaction";
-import CreditSelection from "./components/credits/CreditSelection";
-import MakePayment from "./components/MakePayment";
 import CreditTransactionList from "./components/credits/CreditTransactionList";
 import VendorLedger from "./components/VendorLedger";
 import ProjectLedger from "./components/ProjectLedger";
@@ -53,6 +51,7 @@ function App() {
         </ProtectedRoute>
       ),
       children: [
+        { index: true, element: <Navigate to="/dashboard" replace /> },
         {
           path: "/dashboard",
           element: <DashBoard />,
@@ -79,8 +78,7 @@ function App() {
         { path: "transactions/credit", element: <VendorPayment /> },
         { path: "transactions/credit/edit/:id", element: <EditCredit /> },
 
-        // { path: "transactions/credit", element: <CreditSelection /> },
-        { path: "transactions/credit/pay", element: <MakePayment /> },
+        { path: "transactions/credit/pay", element: <Navigate to="/transactions/credit" replace /> },
         {
           path: "transactions/credit/list",
           element: <CreditTransactionList />,
@@ -112,6 +110,8 @@ function App() {
         position="top-right"
         toastOptions={{
           duration: 3000,
+          className:
+            "!text-sm !rounded-lg !shadow-lg dark:!bg-gray-800 dark:!text-gray-100",
         }}
       />
 

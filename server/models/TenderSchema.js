@@ -22,6 +22,14 @@ const tenderSchema = new mongoose.Schema(
     tenderPercentage: { type: Number, required: true, min: 0 },
     workValue: { type: Number, required: true, min: 0 },
 
+    // 🔹 Additional details (optional)
+    emd1: { type: Number, min: 0 },
+    emd1_5: { type: Number, min: 0 },
+    fsd: { type: Number, min: 0 },
+    mbookNumber: { type: String, trim: true },
+    chequeMeasureDate: { type: Date },
+    liabilityPeriodEnd: { type: Date },
+
     // Tracks actual utilized amount
     amountUtilized: {
       type: Number,
