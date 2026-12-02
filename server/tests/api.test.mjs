@@ -748,3 +748,37 @@ test("an emptied optional tender field is cleared on edit", async () => {
   const raw = await Tender.findById(tender._id).lean();
   assert.ok(!("emd1" in raw) && !("mbookNumber" in raw), "fields removed from the record");
 });
+
+/* ================================================================== */
+/* Payment receipt PDF                                                 */
+/* ================================================================== */
+
+test("payment receipt downloads as a complete PDF (also with no debits applied)", async () => {
+  const vendor = await makeVendor();
+  const tender = await makeTender();
+  await createDebit({ tender, vendor, items: [line(1000, 1, 18)] });
+  const applied = await pay(vendor, 1500.5); // ₹1,180 applied, ₹320.50 advance
+  const advanceOnly = await pay(await makeVendor(), 99.99); // vendor with no debits
+
+  for (const id of [applied.data.creditTransactionId, advanceOnly.data.creditTransactionId]) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000); // a stalled PDF fails here
+    const res = await fetch(`${baseUrl}/transaction/credit/${id}/receipt`, { headers: { "x-user": "user_1" }, signal: ctrl.signal });
+    const buf = Buffer.from(await res.arrayBuffer());
+    clearTimeout(timer);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "application/pdf");
+    assert.match(res.headers.get("content-disposition"), /Payment-Receipt-[0-9A-F]{8}\.pdf/);
+    assert.equal(buf.subarray(0, 5).toString(), "%PDF-");
+    assert.ok(buf.subarray(-1024).toString().includes("%%EOF"), "PDF is complete");
+    assert.ok(buf.length > 5000, "fonts embedded");
+  }
+});
+
+test("receipt amount in words uses the Indian system", async () => {
+  const { amountInWords } = await import(srv("utils/generatePaymentReceipt.js"));
+  assert.equal(amountInWords(125000), "Rupees One Lakh Twenty Five Thousand Only");
+  assert.equal(amountInWords(13300.5), "Rupees Thirteen Thousand Three Hundred and Fifty Paise Only");
+  assert.equal(amountInWords(37319978), "Rupees Three Crore Seventy Three Lakh Nineteen Thousand Nine Hundred Seventy Eight Only");
+  assert.equal(amountInWords(0.07), "Rupees Zero and Seven Paise Only");
+});
