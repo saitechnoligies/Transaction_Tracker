@@ -6,6 +6,7 @@ import axiosInstance from "../../apis/axiosInstance";
 import { Amount, Badge, Card, DetailSkeleton, EmptyState, InfoGrid, InfoItem, PageHeader, StatusBadge } from "../ui";
 import { formatDate } from "../../utils/format";
 import { round2 } from "../../utils/money";
+import { modeLabel } from "../../utils/format";
 
 function ViewDebitTransaction() {
   const { id } = useParams();
@@ -163,7 +164,7 @@ function ViewDebitTransaction() {
                           </Link>
                         </td>
                         <td>
-                          <Badge>{c.paymentMode}</Badge>
+                          <Badge>{modeLabel(c.paymentMode)}</Badge>
                         </td>
                         <td className="muted">{c.referenceNo || "—"}</td>
                         <td className="num font-semibold text-emerald-600 dark:text-emerald-400">

@@ -7,6 +7,7 @@ import axiosInstance from "../apis/axiosInstance";
 import { Amount, Card, EmptyState, PageHeader, Skeleton, StatCard, StatusBadge } from "./ui";
 import { formatDate } from "../utils/format";
 import { round2 } from "../utils/money";
+import { modeLabel } from "../utils/format";
 
 function DashBoard() {
   const { user } = useUser();
@@ -184,7 +185,7 @@ function DashBoard() {
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{c.vendorId?.name || "—"}</p>
                           <p className="muted text-xs">
-                            {formatDate(c.paymentDate)} · {c.paymentMode}
+                            {formatDate(c.paymentDate)} · {modeLabel(c.paymentMode)}
                           </p>
                         </div>
                         <Amount value={c.totalPaidAmount} className="shrink-0 text-sm font-semibold text-emerald-600 dark:text-emerald-400" />

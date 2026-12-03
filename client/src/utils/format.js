@@ -22,3 +22,18 @@ export function esc(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
+
+/** Readable labels shared by the screens and the exports. */
+export const STATUS_LABELS = {
+  PAID: "Paid",
+  PARTIALLY_PAID: "Partially paid",
+  UNPAID: "Unpaid",
+  COMPLETED: "Completed",
+  PENDING: "Pending",
+  FAILED: "Failed",
+  REVERSED: "Reversed",
+};
+export const statusLabel = (s) => STATUS_LABELS[s] || s || "—";
+
+export const MODE_LABELS = { CASH: "Cash", UPI: "UPI", BANK: "Bank transfer", CHEQUE: "Cheque" };
+export const modeLabel = (m) => MODE_LABELS[m] || m || "—";

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { FileDown, Zap } from "lucide-react";
 import { formatDate } from "../../utils/format";
+import { modeLabel } from "../../utils/format";
 import { Amount, Badge, StatusBadge } from "../ui";
 import { SortTh } from "../report";
 import RowActions from "../RowActions";
@@ -59,7 +60,7 @@ export default function PaymentTable({
                 <Link to={`/transactions/credit/${c._id}`} className="min-w-0">
                   <p className="truncate font-medium text-gray-900 dark:text-gray-100">{c.vendorId?.name || "—"}</p>
                   <p className="muted mt-0.5 text-xs">
-                    {formatDate(c.paymentDate)} · {c.paymentMode}
+                    {formatDate(c.paymentDate)} · {modeLabel(c.paymentMode)}
                   </p>
                 </Link>
                 <Amount value={c.totalPaidAmount} className="shrink-0 font-semibold" />
@@ -118,7 +119,7 @@ export default function PaymentTable({
                   )}
                   {v.paymentMode && (
                     <td>
-                      <Badge>{c.paymentMode}</Badge>
+                      <Badge>{modeLabel(c.paymentMode)}</Badge>
                     </td>
                   )}
                   {v.referenceNo && <td className="muted">{c.referenceNo || "—"}</td>}

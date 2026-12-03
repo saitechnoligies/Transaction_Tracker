@@ -7,13 +7,13 @@ import {
   exportTransactionsToPDF,
   exportTransactionsToExcel,
   exportTransactionsToCSV,
-  formatCurrency,
+  printTransactions,
   filterTransactions,
   calculateTransactionSummary,
   sortTransactions,
   getDateShortcutRange,
 } from "../../utils/exportDebits";
-import { esc, formatDate } from "../../utils/format";
+import { formatDate } from "../../utils/format";
 import { Amount, Badge, EmptyState, PageHeader, StatCard, StatusBadge, TableSkeleton } from "../ui";
 import { ColumnsMenu, DateShortcuts, ExportMenu, Field, FilterChips, SortTh } from "../report";
 import RowActions from "../RowActions";
@@ -150,59 +150,7 @@ function DebitTransactionList() {
   const exportGuard = (fn) => () => (noData ? toast.error("No debits to export") : fn());
 
   const handlePrint = () => {
-    const w = window.open("", "_blank");
-    if (!w) {
-      toast.error("Allow pop-ups to print the report");
-      return;
-    }
-    const cols = Object.keys(COLUMNS).filter((k) => visibleColumns[k]);
-    const right = ["grandTotal", "paidAmount", "balance"];
-    const cell = (t, k) => {
-      const bal = Math.max(t.grandTotal - (t.paidAmount || 0), 0);
-      return {
-        date: formatDate(t.transactionDate),
-        items: t.items?.map((i) => i.itemName).join(", ") || "—",
-        vendor: t.vendorId?.name || "—",
-        work: t.tenderId?.workName || "—",
-        status: (t.paymentStatus || "—").replace("_", " "),
-        grandTotal: formatCurrency(t.grandTotal),
-        paidAmount: formatCurrency(t.paidAmount),
-        balance: formatCurrency(bal),
-      }[k];
-    };
-    const labelCols = cols.filter((k) => !right.includes(k)).length;
-    w.document.write(`<!doctype html><html><head><title>Debit transactions</title><style>
-      body{font-family:Inter,system-ui,sans-serif;color:#111827;padding:24px;font-size:12px}
-      h1{font-size:18px;margin:0 0 4px} .meta{color:#6b7280;margin-bottom:16px}
-      .filters{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:8px 12px;margin-bottom:16px;color:#374151}
-      .stats{display:flex;gap:8px;margin-bottom:16px} .stat{flex:1;border:1px solid #e5e7eb;border-radius:8px;padding:8px 12px}
-      .stat p{margin:0;color:#6b7280;font-size:10px;text-transform:uppercase;letter-spacing:.05em} .stat b{font-size:14px}
-      table{width:100%;border-collapse:collapse} th,td{border-bottom:1px solid #e5e7eb;padding:6px 8px;text-align:left}
-      th{background:#f9fafb;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#6b7280}
-      .r{text-align:right;font-variant-numeric:tabular-nums} tfoot td{font-weight:600;border-top:2px solid #d1d5db}
-    </style></head><body>
-      <h1>Debit transactions</h1>
-      <div class="meta">Transaction Tracker · Generated ${esc(new Date().toLocaleString("en-IN"))}</div>
-      <div class="filters">From ${esc(exportFilters.fromDate || "any")} · To ${esc(exportFilters.toDate || "any")} ·
-        Vendor ${esc(exportFilters.vendorName)} · Work ${esc(exportFilters.workName)} · Status ${esc(exportFilters.paymentStatus)}</div>
-      <div class="stats">
-        <div class="stat"><p>Debits</p><b>${summary.totalTransactions}</b></div>
-        <div class="stat"><p>Total</p><b>${esc(formatCurrency(summary.totalPurchaseAmount))}</b></div>
-        <div class="stat"><p>Paid</p><b>${esc(formatCurrency(summary.paidAmount))}</b></div>
-        <div class="stat"><p>Outstanding</p><b>${esc(formatCurrency(summary.outstandingBalance))}</b></div>
-      </div>
-      <table><thead><tr>${cols.map((k) => `<th class="${right.includes(k) ? "r" : ""}">${COLUMNS[k]}</th>`).join("")}</tr></thead>
-      <tbody>${sorted
-        .map((t) => `<tr>${cols.map((k) => `<td class="${right.includes(k) ? "r" : ""}">${esc(cell(t, k))}</td>`).join("")}</tr>`)
-        .join("")}</tbody>
-      <tfoot><tr>${labelCols ? `<td colspan="${labelCols}">Totals</td>` : ""}
-        ${visibleColumns.grandTotal ? `<td class="r">${esc(formatCurrency(summary.totalPurchaseAmount))}</td>` : ""}
-        ${visibleColumns.paidAmount ? `<td class="r">${esc(formatCurrency(summary.paidAmount))}</td>` : ""}
-        ${visibleColumns.balance ? `<td class="r">${esc(formatCurrency(summary.outstandingBalance))}</td>` : ""}
-      </tr></tfoot></table>
-      <script>window.onload=function(){window.print();window.onafterprint=function(){window.close()}}</script>
-    </body></html>`);
-    w.document.close();
+    if (!printTransactions(sorted, exportFilters, { visibleColumns, groupByVendor })) toast.error("Allow pop-ups to print the report");
   };
 
   const v = visibleColumns;
@@ -229,7 +177,7 @@ function DebitTransactionList() {
                   onChange={(e) => setGroupByVendor(e.target.checked)}
                   className="h-3.5 w-3.5 rounded border-gray-300 text-blue-600"
                 />
-                Group PDF by vendor
+                Group PDF and print by vendor
               </label>
             </ExportMenu>
             <Link to="/transactions/debit/new" className="btn btn-primary">

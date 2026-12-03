@@ -1,4 +1,5 @@
 import { Amount, StatCard } from "../ui";
+import { modeLabel } from "../../utils/format";
 
 export default function PaymentSummaryCards({ summary }) {
   return (
@@ -9,7 +10,7 @@ export default function PaymentSummaryCards({ summary }) {
       <StatCard
         label="Average payment"
         value={<Amount value={summary.averagePayment} />}
-        hint={summary.mostUsedPaymentMode && summary.mostUsedPaymentMode !== "N/A" ? `Mostly ${summary.mostUsedPaymentMode}` : undefined}
+        hint={summary.mostUsedPaymentMode && summary.mostUsedPaymentMode !== "—" ? `Mostly ${modeLabel(summary.mostUsedPaymentMode)}` : undefined}
       />
     </div>
   );
