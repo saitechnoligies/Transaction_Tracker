@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import axiosInstance from "../../apis/axiosInstance";
 import { Amount, Badge, Card, DetailSkeleton, EmptyState, InfoGrid, InfoItem, PageHeader, StatCard } from "../ui";
 import { formatDate } from "../../utils/format";
+import { modeLabel } from "../../utils/format";
 
 function ViewCreditTransaction() {
   const { id } = useParams();
@@ -59,7 +60,7 @@ function ViewCreditTransaction() {
         title={`Payment · ${c.vendorId?.name || "—"}`}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            <Badge>{c.paymentMode}</Badge>
+            <Badge>{modeLabel(c.paymentMode)}</Badge>
             {c.isInstant && (
               <Badge tone="purple">
                 <Zap className="mr-1 h-3 w-3" /> Instant

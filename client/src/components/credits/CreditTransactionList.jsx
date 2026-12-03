@@ -8,6 +8,7 @@ import {
   exportPaymentsToPDF,
   exportPaymentsToExcel,
   exportPaymentsCSV,
+  printPayments,
   formatCurrency,
   formatDate,
   filterPayments,
@@ -23,7 +24,6 @@ import PaymentAnalytics from "./PaymentAnalytics";
 import PaymentTable from "./PaymentTable";
 import Pagination from "./Pagination";
 import useTheme from "../../hooks/useTheme";
-import { esc } from "../../utils/format";
 import { EmptyState, PageHeader, TableSkeleton } from "../ui";
 import { ColumnsMenu, DateShortcuts, ExportMenu, FilterChips } from "../report";
 
@@ -158,10 +158,9 @@ function CreditTransactionList() {
   const paymentModeOptions = useMemo(
     () => [
       { value: "Cash", label: "Cash" },
-      { value: "Bank", label: "Bank" },
+      { value: "Bank", label: "Bank transfer" },
       { value: "UPI", label: "UPI" },
       { value: "Cheque", label: "Cheque" },
-      { value: "Other", label: "Other" },
     ],
     [],
   );
@@ -334,115 +333,22 @@ function CreditTransactionList() {
     };
   }, [filters, uniqueVendors]);
 
-  const handleExportPDF = (scope) => {
-    const data = getExportData(typeof scope === "string" ? scope : undefined);
+  // Every format uses the same columns (Columns menu), scope and filters.
+  const runExport = (fn, scope, emptyMsg = "No data available to export.") => {
+    const useScope = typeof scope === "string" ? scope : exportScope;
+    const data = getExportData(useScope);
     if (data.length === 0) {
-      toast.error("No data available to export.");
+      toast.error(emptyMsg);
       return;
     }
-    exportPaymentsToPDF(data, activeFiltersForExport, { visibleColumns });
+    return fn(data, activeFiltersForExport, { visibleColumns, scope: useScope });
   };
 
-  const handleExportExcel = () => {
-    const data = getExportData();
-    if (data.length === 0) {
-      toast.error("No data available to export.");
-      return;
-    }
-    exportPaymentsToExcel(data, activeFiltersForExport);
-  };
-
-  const handleExportCSV = () => {
-    const data = getExportData();
-    if (data.length === 0) {
-      toast.error("No data available to export.");
-      return;
-    }
-    exportPaymentsCSV(data, { visibleColumns });
-  };
-
-  /* ---------------- Printing Report ---------------- */
-
+  const handleExportPDF = (scope) => runExport(exportPaymentsToPDF, scope);
+  const handleExportExcel = () => runExport(exportPaymentsToExcel);
+  const handleExportCSV = () => runExport(exportPaymentsCSV);
   const handlePrint = (scope) => {
-    const data = getExportData(typeof scope === "string" ? scope : undefined);
-    if (data.length === 0) {
-      toast.error("No data available to print.");
-      return;
-    }
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-
-    const printStyles = `
-      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; color: #111827; }
-      h1 { font-size: 18px; margin: 0 0 4px; }
-      h2 { font-size: 14px; color: #4b5563; margin-bottom: 20px; }
-      table { border-collapse: collapse; width: 100%; margin-top: 15px; }
-      th, td { border: 1px solid #e5e7eb; padding: 10px; text-align: left; font-size: 11px; }
-      th { background-color: #f9fafb; font-weight: 600; }
-      .text-right { text-align: right; }
-      .font-bold { font-weight: bold; }
-    `;
-
-    const tableRows = data
-      .map(
-        (c) => `
-      <tr>
-        <td>${formatDate(c.paymentDate)}</td>
-        <td><strong>${esc(c.vendorId?.name || "—")}</strong></td>
-        <td>${esc(c.paymentMode || "—")}</td>
-        <td>${esc(c.referenceNo || "—")}</td>
-        <td>${c.status || "COMPLETED"}</td>
-        <td class="text-right font-bold">${formatCurrency(c.totalPaidAmount)}</td>
-      </tr>
-    `,
-      )
-      .join("");
-
-    const totalSum = data.reduce(
-      (sum, c) => sum + Number(c.totalPaidAmount || 0),
-      0,
-    );
-
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Payments Print Report</title>
-          <style>${printStyles}</style>
-        </head>
-        <body>
-          <h1>Vendor payments</h1>
-          <h2>Transaction Tracker · Generated ${new Date().toLocaleString("en-IN")} · ${data.length} records</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Payment Date</th>
-                <th>Vendor</th>
-                <th>Payment Mode</th>
-                <th>Reference No</th>
-                <th>Status</th>
-                <th class="text-right">Amount Paid</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${tableRows}
-            </tbody>
-            <tfoot>
-              <tr class="font-bold bg-gray-50">
-                <td colspan="5">Total Sum</td>
-                <td class="text-right">${formatCurrency(totalSum)}</td>
-              </tr>
-            </tfoot>
-          </table>
-          <script>
-            window.onload = function() {
-              window.print();
-              window.close();
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    if (runExport(printPayments, scope, "No data available to print.") === false) toast.error("Allow pop-ups to print the report");
   };
 
   /* ---------------- Bulk Actions ---------------- */

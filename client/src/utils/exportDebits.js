@@ -1,65 +1,5 @@
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
-import { saveAs } from "file-saver";
-
-const toNumber = (val) => {
-  const num = Number(val);
-  return isNaN(num) ? 0 : num;
-};
-
-const formatExcelCells = (ws, isSummary = false) => {
-  if (!ws) return;
-  Object.keys(ws).forEach(key => {
-    if (key[0] === '!') return;
-    const cell = ws[key];
-    if (cell && typeof cell.v === 'number') {
-      cell.t = 'n';
-      if (isSummary) {
-        const rowNum = key.replace(/[A-Z]/g, '');
-        const metricCell = ws['A' + rowNum] || ws['Filter' + rowNum];
-        const metricName = metricCell ? String(metricCell.v).toLowerCase() : '';
-        if (
-          metricName.includes('amount') ||
-          metricName.includes('balance') ||
-          metricName.includes('value') ||
-          metricName.includes('spent') ||
-          metricName.includes('payable') ||
-          metricName.includes('paid') ||
-          metricName.includes('credit') ||
-          metricName.includes('budget') ||
-          metricName.includes('cost') ||
-          metricName.includes('spend')
-        ) {
-          cell.z = '₹#,##0.00';
-        } else {
-          cell.z = '#,##0';
-        }
-      } else {
-        const colLetter = key.replace(/[0-9]/g, '');
-        const headerCell = ws[colLetter + '1'];
-        const headerName = headerCell ? String(headerCell.v).toLowerCase() : '';
-        if (
-          headerName.includes('total') ||
-          headerName.includes('paid') ||
-          headerName.includes('balance') ||
-          headerName.includes('amount') ||
-          headerName.includes('average') ||
-          headerName.includes('value') ||
-          headerName.includes('spend') ||
-          headerName.includes('payable') ||
-          headerName.includes('credit') ||
-          headerName.includes('budget') ||
-          headerName.includes('cost')
-        ) {
-          cell.z = '₹#,##0.00';
-        } else {
-          cell.z = '#,##0';
-        }
-      }
-    }
-  });
-};
+import { round2 } from "./money";
+import { dateText, exportReportCSV, exportReportExcel, exportReportPDF, printReport, statusLabel } from "./reportKit";
 
 // 1. Format currency as ₹xx.xx
 export const formatIndianNumber = (amount) => {
@@ -130,9 +70,10 @@ export const filterTransactions = (transactions, { fromDate, toDate, vendorId, t
       const query = searchText.toLowerCase();
       const vendorName = (t.vendorId?.name || "").toLowerCase();
       const workName = (t.tenderId?.workName || "General Expense").toLowerCase();
+      const ref = (t.referenceNumber || "").toLowerCase();
       const itemsMatch = t.items?.some(it => (it.itemName || "").toLowerCase().includes(query)) || false;
-      
-      if (!vendorName.includes(query) && !workName.includes(query) && !itemsMatch) {
+
+      if (!vendorName.includes(query) && !workName.includes(query) && !ref.includes(query) && !itemsMatch) {
         return false;
       }
     }
@@ -190,14 +131,16 @@ export const calculateTransactionSummary = (transactions) => {
     }
   });
 
-  const outstandingBalance = Math.max(totalPurchaseAmount - paidAmount, 0);
+  totalPurchaseAmount = round2(totalPurchaseAmount);
+  paidAmount = round2(paidAmount);
+  const outstandingBalance = round2(Math.max(totalPurchaseAmount - paidAmount, 0));
 
   return {
     totalTransactions,
     totalPurchaseAmount,
     paidAmount,
     outstandingBalance,
-    averageValue: totalPurchaseAmount / totalTransactions,
+    averageValue: round2(totalPurchaseAmount / totalTransactions),
     highestValue,
     uniqueVendors: uniqueVendorsSet.size,
     uniqueWorks: uniqueWorksSet.size,
@@ -323,487 +266,107 @@ export const getDateShortcutRange = (shortcut) => {
   };
 };
 
-// Internal Helper for filename format with date ranges
-const getExportFilename = (filters, extension) => {
-  const base = "Debit_Transactions";
-  let rangeStr = "";
-  if (filters.fromDate && filters.toDate) {
-    rangeStr = `_${filters.fromDate}_to_${filters.toDate}`;
-  } else if (filters.fromDate) {
-    rangeStr = `_from_${filters.fromDate}`;
-  } else if (filters.toDate) {
-    rangeStr = `_to_${filters.toDate}`;
-  } else {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    rangeStr = `_${y}-${m}-${day}`;
-  }
-  return `${base}${rangeStr}.${extension}`;
-};
+/* ---------------- Exports (PDF, Excel, CSV, Print) ----------------
+ * One column list, same labels and order as the Debits screen. Every format
+ * follows the screen's Columns menu; Excel and CSV also carry the data-only
+ * fields (reference, work, instant) so nothing is lost in a spreadsheet.
+ */
 
-// 7. PDF Export
-export const exportTransactionsToPDF = (transactions, filters, options) => {
-  if (!transactions) return;
+const balanceOf = (t) => round2(Math.max((Number(t.grandTotal) || 0) - (Number(t.paidAmount) || 0), 0));
+const itemsOf = (t) => t.items?.map((it) => it.itemName).filter(Boolean).join(", ") || "—";
+const workOf = (t) => t.tenderId?.workName || "—";
 
-  const allColumns = [
-    { key: "date", label: "Date" },
-    { key: "vendor", label: "Vendor" },
-    { key: "work", label: "Work" },
-    { key: "items", label: "Item(s)" },
-    { key: "status", label: "Payment Status" },
-    { key: "grandTotal", label: "Grand Total" },
-    { key: "paidAmount", label: "Paid Amount" },
-    { key: "balance", label: "Outstanding Balance" }
-  ];
+const DEBIT_COLUMNS = [
+  { key: "date", label: "Date", value: (t) => dateText(t.transactionDate) },
+  { key: "items", label: "Items", value: itemsOf, wide: true },
+  { key: "vendor", label: "Vendor", value: (t) => t.vendorId?.name || "—" },
+  { key: "work", label: "Work", value: workOf, wide: true },
+  { key: "status", label: "Status", value: (t) => statusLabel(t.paymentStatus) },
+  { key: "grandTotal", label: "Total", value: (t) => Number(t.grandTotal) || 0, money: true },
+  { key: "paidAmount", label: "Paid", value: (t) => Number(t.paidAmount) || 0, money: true },
+  { key: "balance", label: "Balance", value: balanceOf, money: true },
+];
+const MONEY_KEYS = ["grandTotal", "paidAmount", "balance"];
 
-  const activeCols = allColumns.filter(col => options.visibleColumns[col.key] !== false);
-  const headLabels = activeCols.map(col => col.label);
-  const currencyCols = [];
-  activeCols.forEach((col, idx) => {
-    if (["grandTotal", "paidAmount", "balance"].includes(col.key)) {
-      currencyCols.push(idx);
-    }
-  });
+/**
+ * Builds the report spec shared by all formats.
+ * `detailed` (PDF/Print): like the screen, the reference sits under the date,
+ * the work under the vendor when Work is hidden, and instant debits are marked.
+ */
+function debitReport(transactions, filters = {}, { visibleColumns = {}, groupByVendor = false, detailed = false } = {}) {
+  const visible = (key) => visibleColumns[key] !== false;
+  let columns = DEBIT_COLUMNS.filter((c) => visible(c.key));
+  if (!columns.length) columns = DEBIT_COLUMNS;
 
-  const useLandscape = activeCols.length > 5;
-  const doc = new jsPDF({
-    orientation: useLandscape ? "landscape" : "portrait",
-    unit: "mm",
-    format: "a4"
-  });
-
-  const pw = doc.internal.pageSize.width;
-  const ph = doc.internal.pageSize.height;
-
-  // Header Title
-  doc.setFontSize(22);
-  doc.setTextColor(37, 99, 235); // blue-600
-  doc.text("Debit Transactions Report", 14, 20);
-
-  // Metadata
-  doc.setFontSize(9);
-  doc.setTextColor(75, 85, 99);
-  doc.text("Company Name: TransactionTracker Inc.", 14, 26);
-  doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 31);
-
-  // Logo Placeholder
-  doc.setDrawColor(37, 99, 235);
-  doc.setLineWidth(0.8);
-  doc.rect(pw - 45, 14, 30, 14);
-  doc.setFontSize(8);
-  doc.setTextColor(37, 99, 235);
-  doc.text("LOGO PLACEHOLDER", pw - 43, 22);
-
-  // Divider
-  doc.setDrawColor(229, 231, 235);
-  doc.line(14, 35, pw - 14, 35);
-
-  // Applied Filters Section
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 39);
-  doc.setFont("helvetica", "bold");
-  doc.text("Applied Filters:", 14, 41);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(75, 85, 99);
-  const filterList = [
-    `From Date: ${filters.fromDate || "Any"}`,
-    `To Date: ${filters.toDate || "Any"}`,
-    `Vendor: ${filters.vendorName || "All"}`,
-    `Work: ${filters.workName || "All"}`,
-    `Status: ${filters.paymentStatus || "All"}`,
-    `Search: ${filters.searchText || "None"}`
-  ];
-  doc.text(filterList.slice(0, 3).join("   |   "), 14, 46);
-  doc.text(filterList.slice(3).join("   |   "), 14, 51);
-
-  // Summary Metrics Section
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 39);
-  doc.text("Summary Analytics:", 14, 59);
-
-  const summary = calculateTransactionSummary(transactions);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(75, 85, 99);
-
-  // Draw 8 mini metrics boxes
-  const metrics = [
-    { label: "Total Trans", val: String(summary.totalTransactions) },
-    { label: "Total Purchase", val: formatCurrency(summary.totalPurchaseAmount) },
-    { label: "Total Paid", val: formatCurrency(summary.paidAmount) },
-    { label: "Outstanding", val: formatCurrency(summary.outstandingBalance) },
-    { label: "Avg Value", val: formatCurrency(summary.averageValue) },
-    { label: "Highest Value", val: formatCurrency(summary.highestValue) },
-    { label: "Unique Vendors", val: String(summary.uniqueVendors) },
-    { label: "Unique Works", val: String(summary.uniqueWorks) }
-  ];
-
-  const colWidth = (pw - 28) / 8;
-  metrics.forEach((m, idx) => {
-    const x = 14 + idx * colWidth;
-    doc.setDrawColor(243, 244, 246);
-    doc.setFillColor(249, 250, 251);
-    doc.rect(x, 63, colWidth - 1, 15, "FD");
-
-    // Value
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(31, 41, 55);
-    doc.setFontSize(7.5);
-    doc.text(m.val, x + 1.5, 68, { maxWidth: colWidth - 3 });
-
-    // Label
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(107, 114, 128);
-    doc.setFontSize(6.5);
-    doc.text(m.label, x + 1.5, 74, { maxWidth: colWidth - 3 });
-  });
-
-  // Table creation based on options.groupByVendor
-  const createRowData = (t) => {
-    return activeCols.map(col => {
-      switch (col.key) {
-        case "date":
-          return formatDate(t.transactionDate);
-        case "vendor":
-          return t.vendorId?.name || "—";
-        case "work":
-          return t.tenderId?.workName || "General Expense";
-        case "items":
-          return t.items?.map(it => it.itemName).join(", ") || "—";
-        case "status":
-          return t.paymentStatus || "—";
-        case "grandTotal":
-          return formatCurrency(t.grandTotal);
-        case "paidAmount":
-          return formatCurrency(t.paidAmount);
-        case "balance":
-          return formatCurrency(Math.max(t.grandTotal - (t.paidAmount || 0), 0));
-        default:
-          return "";
-      }
-    });
-  };
-
-  const drawPageBackgroundAndFooter = () => {
-    for (let i = 1; i <= doc.internal.getNumberOfPages(); i++) {
-      doc.setPage(i);
-      
-      // Rotated Watermark
-      doc.saveGraphicsState();
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(26);
-      doc.setTextColor(242, 242, 242);
-      doc.text("Generated by Inventory Management System", pw / 2, ph / 2, {
-        align: "center",
-        angle: 45
-      });
-      doc.restoreGraphicsState();
-
-      // Page numbers and footer
-      doc.setFontSize(8);
-      doc.setTextColor(107, 114, 128);
-      doc.text(`Page ${i} of ${doc.internal.getNumberOfPages()}`, 14, ph - 10);
-      doc.text("Prepared By: System", pw - 14 - 30, ph - 10);
-    }
-  };
-
-  if (options.groupByVendor) {
-    const grouped = {};
-    transactions.forEach(t => {
-      const vName = t.vendorId?.name || "Unassigned Vendor";
-      if (!grouped[vName]) grouped[vName] = [];
-      grouped[vName].push(t);
-    });
-
-    let currentY = 83;
-    Object.entries(grouped).forEach(([vendorName, groupTransactions]) => {
-      if (currentY > ph - 40) {
-        doc.addPage();
-        currentY = 20;
-      }
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.setTextColor(37, 99, 235);
-      doc.text(`Vendor Name: ${vendorName}`, 14, currentY);
-      currentY += 4;
-
-      const groupRows = groupTransactions.map(createRowData);
-      const groupTotal = groupTransactions.reduce((sum, t) => sum + t.grandTotal, 0);
-      const groupPaid = groupTransactions.reduce((sum, t) => sum + (t.paidAmount || 0), 0);
-      const groupBal = Math.max(groupTotal - groupPaid, 0);
-
-      const footRow = activeCols.map(col => {
-        if (col.key === "items") return "Vendor Subtotal";
-        if (col.key === "grandTotal") return formatCurrency(groupTotal);
-        if (col.key === "paidAmount") return formatCurrency(groupPaid);
-        if (col.key === "balance") return formatCurrency(groupBal);
-        return "";
-      });
-
-      autoTable(doc, {
-        startY: currentY,
-        head: [headLabels],
-        body: groupRows,
-        foot: [footRow],
-        theme: "striped",
-        headStyles: { fillColor: [37, 99, 235] },
-        footStyles: { fillColor: [243, 244, 246], textColor: [17, 24, 39], fontStyle: "bold" },
-        styles: { fontSize: 8 },
-        margin: { left: 14, right: 14 },
-        didParseCell: (data) => {
-          if (currencyCols.includes(data.column.index)) {
-            data.cell.styles.halign = "right";
-          }
-        }
-      });
-
-      currentY = doc.lastAutoTable.finalY + 8;
-    });
-  } else {
-    const rows = transactions.map(createRowData);
-    const footRow = activeCols.map(col => {
-      if (col.key === "items") return "Grand Total";
-      if (col.key === "grandTotal") return formatCurrency(summary.totalPurchaseAmount);
-      if (col.key === "paidAmount") return formatCurrency(summary.paidAmount);
-      if (col.key === "balance") return formatCurrency(summary.outstandingBalance);
-      return "";
-    });
-
-    autoTable(doc, {
-      startY: 83,
-      head: [headLabels],
-      body: rows,
-      foot: [footRow],
-      theme: "striped",
-      headStyles: { fillColor: [37, 99, 235] },
-      footStyles: { fillColor: [243, 244, 246], textColor: [17, 24, 39], fontStyle: "bold" },
-      styles: { fontSize: 8 },
-      margin: { left: 14, right: 14 },
-      didParseCell: (data) => {
-        if (currencyCols.includes(data.column.index)) {
-          data.cell.styles.halign = "right";
-        }
-      }
+  if (detailed) {
+    columns = columns.map((c) => {
+      if (c.key === "date") return { ...c, value: (t) => [dateText(t.transactionDate), t.referenceNumber].filter(Boolean).join("\n") };
+      if (c.key === "vendor" && !visible("work"))
+        return { ...c, value: (t) => [t.vendorId?.name || "—", t.tenderId?.workName].filter(Boolean).join("\n") };
+      if (c.key === "status") return { ...c, value: (t) => statusLabel(t.paymentStatus) + (t.isInstant ? " (instant)" : "") };
+      return c;
     });
   }
 
-  // Draw background details and page counts
-  drawPageBackgroundAndFooter();
+  const s = calculateTransactionSummary(transactions);
+  const spec = {
+    title: "Debits",
+    fileBase: "Debits",
+    dateRange: filters,
+    filters: [
+      ["From", filters.fromDate || "Any"],
+      ["To", filters.toDate || "Any"],
+      ["Vendor", filters.vendorName || "All"],
+      ["Work", filters.workName || "All"],
+      ["Status", filters.paymentStatus && filters.paymentStatus !== "All" ? statusLabel(filters.paymentStatus) : "All"],
+      ...(filters.searchText ? [["Search", `"${filters.searchText}"`]] : []),
+    ],
+    stats: [
+      { label: "Debits", value: s.totalTransactions },
+      { label: "Total amount", value: s.totalPurchaseAmount, money: true },
+      { label: "Paid", value: s.paidAmount, money: true },
+      { label: "Outstanding", value: s.outstandingBalance, money: true },
+    ],
+    columns,
+    rows: transactions,
+    totals: columns.filter((c) => MONEY_KEYS.includes(c.key)).map((c) => c.key),
+  };
 
-  const pdfFilename = getExportFilename(filters, "pdf");
-  doc.save(pdfFilename);
+  if (groupByVendor) {
+    const groups = new Map();
+    transactions.forEach((t) => {
+      const name = t.vendorId?.name || "No vendor";
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(t);
+    });
+    spec.groups = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([title, rows]) => ({ title, rows }));
+  }
+  return spec;
+}
+
+/** Data-only columns added to Excel/CSV (skipped when already shown). */
+const extraDebitColumns = (visibleColumns = {}) =>
+  [
+    { key: "reference", label: "Reference", value: (t) => t.referenceNumber || "" },
+    visibleColumns.work === false ? { key: "work", label: "Work", value: workOf } : null,
+    { key: "instant", label: "Instant", value: (t) => (t.isInstant ? "Yes" : "No") },
+  ].filter(Boolean);
+
+export const exportTransactionsToPDF = (transactions, filters, options = {}) => {
+  if (!transactions?.length) return;
+  exportReportPDF(debitReport(transactions, filters, { ...options, detailed: true }));
 };
 
-// 8. Excel Export
-export const exportTransactionsToExcel = (transactions, filters, options) => {
-  if (!transactions) return;
-
-  const allColumns = [
-    { key: "date", label: "Date" },
-    { key: "vendor", label: "Vendor" },
-    { key: "work", label: "Work" },
-    { key: "items", label: "Item(s)" },
-    { key: "status", label: "Payment Status" },
-    { key: "grandTotal", label: "Grand Total" },
-    { key: "paidAmount", label: "Paid Amount" },
-    { key: "balance", label: "Outstanding Balance" }
-  ];
-
-  const activeCols = allColumns.filter(col => options.visibleColumns[col.key] !== false);
-
-  // Sheet 1: Debit Transactions Data
-  const dataSheet1 = transactions.map(t => {
-    const row = {};
-    activeCols.forEach(col => {
-      switch (col.key) {
-        case "date":
-          row[col.label] = formatDate(t.transactionDate);
-          break;
-        case "vendor":
-          row[col.label] = t.vendorId?.name || "—";
-          break;
-        case "work":
-          row[col.label] = t.tenderId?.workName || "General Expense";
-          break;
-        case "items":
-          row[col.label] = t.items?.map(it => it.itemName).join(", ") || "—";
-          break;
-        case "status":
-          row[col.label] = t.paymentStatus || "—";
-          break;
-        case "grandTotal":
-          row[col.label] = toNumber(t.grandTotal);
-          break;
-        case "paidAmount":
-          row[col.label] = toNumber(t.paidAmount);
-          break;
-        case "balance":
-          row[col.label] = toNumber(Math.max(t.grandTotal - (t.paidAmount || 0), 0));
-          break;
-      }
-    });
-    return row;
-  });
-
-  // Sheet 2: Summary metrics & applied filters
-  const summary = calculateTransactionSummary(transactions);
-  const summaryData = [
-    { Metric: "Total Transactions", Value: toNumber(summary.totalTransactions) },
-    { Metric: "Total Purchase Amount", Value: toNumber(summary.totalPurchaseAmount) },
-    { Metric: "Total Paid Amount", Value: toNumber(summary.paidAmount) },
-    { Metric: "Outstanding Balance", Value: toNumber(summary.outstandingBalance) },
-    { Metric: "Highest Transaction Value", Value: toNumber(summary.highestValue) },
-    { Metric: "Average Transaction Value", Value: toNumber(summary.averageValue) },
-    { Metric: "Unique Vendors", Value: toNumber(summary.uniqueVendors) },
-    { Metric: "Unique Works", Value: toNumber(summary.uniqueWorks) },
-    { Metric: "", Value: "" },
-    { Metric: "APPLIED FILTERS", Value: "" },
-    { Metric: "From Date", Value: filters.fromDate || "Any" },
-    { Metric: "To Date", Value: filters.toDate || "Any" },
-    { Metric: "Vendor", Value: filters.vendorName || "All" },
-    { Metric: "Work", Value: filters.workName || "All" },
-    { Metric: "Payment Status", Value: filters.paymentStatus || "All" },
-    { Metric: "Search Text", Value: filters.searchText || "None" }
-  ];
-
-  const ws1 = XLSX.utils.json_to_sheet(dataSheet1);
-  const ws2 = XLSX.utils.json_to_sheet(summaryData);
-
-  // Format cells as numbers/currencies in excel sheets
-  formatExcelCells(ws1, false);
-  formatExcelCells(ws2, true);
-
-  // Freeze header row
-  ws1["!views"] = [{ state: "frozen", ySplit: 1 }];
-  ws2["!views"] = [{ state: "frozen", ySplit: 1 }];
-
-  // Bold headers formatting
-  const boldStyle = { font: { bold: true } };
-  activeCols.forEach((col, idx) => {
-    const cellId = String.fromCharCode(65 + idx) + "1"; // e.g. A1, B1...
-    if (ws1[cellId]) ws1[cellId].s = boldStyle;
-  });
-  ["A1", "B1"].forEach(cell => {
-    if (ws2[cell]) ws2[cell].s = boldStyle;
-  });
-
-  // Auto-size columns ws1
-  const ws1Widths = activeCols.map(col => {
-    let maxLength = col.label.length;
-    dataSheet1.forEach(row => {
-      const rawVal = row[col.label];
-      const valStr = rawVal !== undefined && rawVal !== null ? String(rawVal) : "";
-      let valLength = valStr.length;
-      if (typeof rawVal === "number" && (
-        col.key === "grandTotal" || col.key === "paidAmount" || col.key === "balance"
-      )) {
-        valLength = formatCurrency(rawVal).length;
-      }
-      if (valLength > maxLength) maxLength = valLength;
-    });
-    return { wch: Math.max(maxLength + 3, 10) };
-  });
-  ws1["!cols"] = ws1Widths;
-
-  // Auto-size columns ws2
-  const ws2Keys = ["Metric", "Value"];
-  const ws2Widths = ws2Keys.map(key => {
-    let maxLength = key.length;
-    summaryData.forEach(row => {
-      const rawVal = row[key];
-      const valStr = rawVal !== undefined && rawVal !== null ? String(rawVal) : "";
-      let valLength = valStr.length;
-      if (key === "Value" && typeof rawVal === "number") {
-        const metricLower = String(row.Metric || "").toLowerCase();
-        if (
-          metricLower.includes("purchase") ||
-          metricLower.includes("paid") ||
-          metricLower.includes("balance") ||
-          metricLower.includes("value") ||
-          metricLower.includes("transaction") ||
-          metricLower.includes("outstanding")
-        ) {
-          valLength = formatCurrency(rawVal).length;
-        }
-      }
-      if (valLength > maxLength) maxLength = valLength;
-    });
-    return { wch: Math.max(maxLength + 3, 10) };
-  });
-  ws2["!cols"] = ws2Widths;
-
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, ws1, "Debit Transactions");
-  XLSX.utils.book_append_sheet(workbook, ws2, "Summary");
-
-  const excelBuffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
-  const dataBlob = new Blob([excelBuffer], { type: "application/octet-stream" });
-  
-  const excelFilename = getExportFilename(filters, "xlsx");
-  saveAs(dataBlob, excelFilename);
+export const exportTransactionsToExcel = (transactions, filters, options = {}) => {
+  if (!transactions?.length) return;
+  exportReportExcel(debitReport(transactions, filters, options), { extraColumns: extraDebitColumns(options.visibleColumns) });
 };
 
-// 9. CSV Export
-export const exportTransactionsToCSV = (transactions, options) => {
-  if (!transactions) return;
-
-  const allColumns = [
-    { key: "date", label: "Date" },
-    { key: "vendor", label: "Vendor" },
-    { key: "work", label: "Work" },
-    { key: "items", label: "Item(s)" },
-    { key: "status", label: "Payment Status" },
-    { key: "grandTotal", label: "Grand Total" },
-    { key: "paidAmount", label: "Paid Amount" },
-    { key: "balance", label: "Outstanding Balance" }
-  ];
-
-  const activeCols = allColumns.filter(col => options.visibleColumns[col.key] !== false);
-  const headers = activeCols.map(col => `"${col.label.replace(/"/g, '""')}"`).join(",");
-
-  const rows = transactions.map(t => {
-    return activeCols.map(col => {
-      let val = "";
-      switch (col.key) {
-        case "date":
-          val = formatDate(t.transactionDate);
-          break;
-        case "vendor":
-          val = t.vendorId?.name || "—";
-          break;
-        case "work":
-          val = t.tenderId?.workName || "General Expense";
-          break;
-        case "items":
-          val = t.items?.map(it => it.itemName).join(", ") || "—";
-          break;
-        case "status":
-          val = t.paymentStatus || "—";
-          break;
-        case "grandTotal":
-          val = toNumber(t.grandTotal);
-          break;
-        case "paidAmount":
-          val = toNumber(t.paidAmount);
-          break;
-        case "balance":
-          val = toNumber(Math.max(t.grandTotal - (t.paidAmount || 0), 0));
-          break;
-      }
-      return `"${String(val).replace(/"/g, '""')}"`;
-    }).join(",");
-  });
-
-  const csvContent = [headers, ...rows].join("\n");
-  const dataBlob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csvContent], { type: "text/csv;charset=utf-8;" });
-
-  const filename = getExportFilename(options.filters, "csv");
-  saveAs(dataBlob, filename);
+export const exportTransactionsToCSV = (transactions, options = {}) => {
+  if (!transactions?.length) return;
+  exportReportCSV(debitReport(transactions, options.filters, options), { extraColumns: extraDebitColumns(options.visibleColumns) });
 };
+
+/** Returns false when the browser blocked the print window. */
+export const printTransactions = (transactions, filters, options = {}) =>
+  printReport(debitReport(transactions, filters, { ...options, detailed: true }));
