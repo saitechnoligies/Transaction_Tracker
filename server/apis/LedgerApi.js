@@ -6,6 +6,9 @@ import DebitTransaction from "../models/DebitTransactionSchema.js";
 import CreditTransaction from "../models/CreditTransactionSchema.js";
 import Tender from "../models/TenderSchema.js";
 import Contact from "../models/ContactSchema.js";
+import { round2 } from "../utils/money.js";
+
+const MODE_LABELS = { CASH: "Cash", UPI: "UPI", BANK: "Bank transfer", CHEQUE: "Cheque" };
 
 const LedgerApp = express.Router();
 
@@ -20,66 +23,62 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
     const { vendorId } = req.params;
     const { from, to } = req.query;
 
+    if (!mongoose.Types.ObjectId.isValid(vendorId)) {
+      return res.status(400).json({ message: "Invalid vendor ID" });
+    }
+
     const dateFilter = {};
-
     if (from) dateFilter.$gte = new Date(from);
-
     if (to) {
       const end = new Date(to);
       end.setHours(23, 59, 59, 999);
       dateFilter.$lte = end;
     }
+    const ranged = from || to;
 
-    /* ---------------- DEBITS ---------------- */
+    /* ---------------- ENTRIES IN RANGE ---------------- */
 
-    const debitQuery = { ownerId: userId, vendorId };
-
-    if (from || to) debitQuery.transactionDate = dateFilter;
-
-    const debits = await DebitTransaction.find(debitQuery)
+    const debits = await DebitTransaction.find({
+      ownerId: userId,
+      vendorId,
+      ...(ranged ? { transactionDate: dateFilter } : {}),
+    })
       .populate("tenderId", "workName")
-      .populate("vendorId", "name")
-      .select("transactionDate items grandTotal tenderId vendorId");
+      .select("transactionDate items grandTotal tenderId referenceNumber");
 
-    /* ---------------- CREDITS ---------------- */
+    const credits = await CreditTransaction.find({
+      ownerId: userId,
+      vendorId,
+      ...(ranged ? { paymentDate: dateFilter } : {}),
+    }).select("paymentDate paymentMode totalPaidAmount referenceNo isInstant");
 
-    const creditQuery = { ownerId: userId, vendorId };
-
-    if (from || to) creditQuery.paymentDate = dateFilter;
-
-    const credits = await CreditTransaction.find(creditQuery)
-      .populate("vendorId", "name")
-      .select(
-        "paymentDate paymentMode totalPaidAmount allocatedAmount unallocatedAmount",
-      );
-
-    /* ---------------- TOTALS ---------------- */
-
-    const totalPayable = debits.reduce(
-      (sum, d) => sum + Number(d.grandTotal || 0),
-      0,
-    );
-
-    const totalPaid = credits.reduce(
-      (sum, c) => sum + Number(c.totalPaidAmount || 0),
-      0,
-    );
-
-    let outstandingBalance = totalPayable - totalPaid;
-
-    let creditBalance = 0;
-
-    if (outstandingBalance < 0) {
-      creditBalance = Math.abs(outstandingBalance);
-      outstandingBalance = 0;
+    /* ---------------- OPENING BALANCE ----------------
+     * Everything before the From date, so the running balance continues
+     * from what the vendor was already owed (or had in advance).
+     */
+    let openingBalance = 0;
+    if (from) {
+      const before = new Date(from);
+      const match = { ownerId: userId, vendorId: new mongoose.Types.ObjectId(vendorId) };
+      const [owed] = await DebitTransaction.aggregate([
+        { $match: { ...match, transactionDate: { $lt: before } } },
+        { $group: { _id: null, total: { $sum: "$grandTotal" } } },
+      ]);
+      const [paid] = await CreditTransaction.aggregate([
+        { $match: { ...match, paymentDate: { $lt: before } } },
+        { $group: { _id: null, total: { $sum: "$totalPaidAmount" } } },
+      ]);
+      openingBalance = round2((owed?.total || 0) - (paid?.total || 0));
     }
 
     /* ---------------- LEDGER ENTRIES ---------------- */
 
     const entries = [
       ...debits.map((d) => ({
+        id: d._id,
         date: d.transactionDate,
         type: "DEBIT",
+        reference: d.referenceNumber || "",
         items: d.items.map((i) => ({
           name: i.itemName,
           quantity: i.quantity,
@@ -89,41 +88,47 @@ LedgerApp.get("/vendor/:vendorId", requireAuth(), async (req, res) => {
         debit: d.grandTotal,
         credit: 0,
       })),
-
       ...credits.map((c) => ({
+        id: c._id,
         date: c.paymentDate,
         type: "CREDIT",
-        description: `Payment (${c.paymentMode})`,
+        paymentMode: c.paymentMode,
+        reference: c.referenceNo || "",
+        receiptNo: String(c._id).slice(-8).toUpperCase(),
+        isInstant: !!c.isInstant,
+        description: `Payment (${MODE_LABELS[c.paymentMode] || c.paymentMode})`,
         debit: 0,
         credit: c.totalPaidAmount,
       })),
     ];
 
-    entries.sort((a, b) => new Date(a.date) - new Date(b.date));
+    // Same day: the debit first, then the payment against it.
+    entries.sort((a, b) => new Date(a.date) - new Date(b.date) || (a.type === b.type ? 0 : a.type === "DEBIT" ? -1 : 1));
 
-    /* ---------------- RUNNING BALANCE ---------------- */
-
-    let balance = 0;
-
+    let balance = openingBalance;
     const ledger = entries.map((e) => {
-      balance += (e.debit || 0) - (e.credit || 0);
+      balance = round2(balance + (e.debit || 0) - (e.credit || 0));
       return { ...e, balance };
     });
 
-    /* ---------------- RESPONSE ---------------- */
+    /* ---------------- TOTALS ---------------- */
+
+    const totalPayable = round2(debits.reduce((s, d) => s + Number(d.grandTotal || 0), 0));
+    const totalPaid = round2(credits.reduce((s, c) => s + Number(c.totalPaidAmount || 0), 0));
+    const closingBalance = round2(openingBalance + totalPayable - totalPaid);
 
     res.json({
       vendorId,
       from,
       to,
-
       summary: {
-        totalPayable: totalPayable,
-        totalPaid: totalPaid,
-        outstandingBalance,
-        availableCredit: creditBalance,
+        openingBalance,
+        totalPayable,
+        totalPaid,
+        closingBalance,
+        outstandingBalance: Math.max(closingBalance, 0),
+        availableCredit: Math.max(-closingBalance, 0),
       },
-
       ledger,
     });
   } catch (err) {
@@ -220,7 +225,9 @@ LedgerApp.get("/vendors", requireAuth(), async (req, res) => {
     /* ---------------- BUILD RESPONSE ---------------- */
 
     const vendors = Object.values(vendorData).map((v) => {
-      let outstandingBalance = v.totalPayable - v.totalPaid;
+      v.totalPayable = round2(v.totalPayable);
+      v.totalPaid = round2(v.totalPaid);
+      let outstandingBalance = round2(v.totalPayable - v.totalPaid);
       let availableCredit = 0;
 
       if (outstandingBalance < 0) {
@@ -261,6 +268,8 @@ LedgerApp.get("/vendors", requireAuth(), async (req, res) => {
 
     /* ---------------- RESPONSE ---------------- */
 
+    for (const k of ["totalPayable", "totalPaid", "outstandingBalance", "availableCredit"]) summary[k] = round2(summary[k]);
+
     res.json({
       summary,
       vendors: vendors.sort(
@@ -287,10 +296,10 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
 
     /* ---------------- PROJECT SCOPE ---------------- */
 
+    // Active and completed works; archived tenders stay out of the ledgers.
     const projectQuery = {
       ownerId: userId,
-      status: "ACTIVE",
-      isArchived: false,
+      isArchived: { $ne: true },
     };
 
     if (tenderId) projectQuery._id = tenderId;
@@ -333,7 +342,7 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
     const debits = await DebitTransaction.find(debitQuery)
       .populate("tenderId", "workName")
       .populate("vendorId", "name")
-      .select("transactionDate items grandTotal tenderId vendorId");
+      .select("transactionDate items grandTotal tenderId vendorId referenceNumber");
 
     /* ---------------- LEDGER FLATTENING ---------------- */
 
@@ -347,6 +356,7 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
 
         ledger.push({
           transactionId: tx._id,
+          reference: tx.referenceNumber || "",
           date: tx.transactionDate,
           project: tx.tenderId?.workName || "—",
           vendor: tx.vendorId?.name || "—",
@@ -366,13 +376,13 @@ LedgerApp.get("/project", requireAuth(), async (req, res) => {
       project: {
         id: tenderId || null,
         name: tenderId ? projects[0]?.workName || "Project" : "All Projects",
-        budget: projectBudget,
-        totalSpent: projectTotalSpent,
-        remainingBudget,
+        budget: round2(projectBudget),
+        totalSpent: round2(projectTotalSpent),
+        remainingBudget: round2(remainingBudget),
       },
 
       filtered: {
-        spent: filteredSpent,
+        spent: round2(filteredSpent),
         transactionCount: debits.length,
       },
 

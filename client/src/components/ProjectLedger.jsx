@@ -32,6 +32,7 @@ import {
   exportProjectPDF,
   exportProjectExcel,
   exportProjectCSV,
+  printProject,
 } from "../utils/exportProject";
 
 /* ---------------- Recharts Tooltip ---------------- */
@@ -244,8 +245,8 @@ function ProjectLedger() {
         const itemMatch = (l.item || "").toLowerCase().includes(query);
         const vendorMatch = (l.vendor || "").toLowerCase().includes(query);
         const projectMatch = (l.project || "").toLowerCase().includes(query);
-        const txIdMatch = (l.transactionId || "").toLowerCase().includes(query);
-        return itemMatch || vendorMatch || projectMatch || txIdMatch;
+        const refMatch = (l.reference || "").toLowerCase().includes(query);
+        return itemMatch || vendorMatch || projectMatch || refMatch;
       });
     }
 
@@ -312,6 +313,7 @@ function ProjectLedger() {
           items: [],
           total: 0,
           transactionId: l.transactionId,
+          reference: l.reference || "",
         };
       }
       map[l.transactionId].items.push({
@@ -610,217 +612,34 @@ function ProjectLedger() {
     }));
   };
 
-  /* ---------------- Exports triggers ---------------- */
+  /* ---------------- Exports (all formats follow the tab on screen) ---------------- */
 
-  const handleExportPDF = () => {
-    const activeProjectMeta = {
-      name: project.name,
-      budget: project.budget,
-      totalSpent: project.totalSpent,
-      remainingBudget: project.remainingBudget,
-    };
-    const activeFiltersMeta = {
+  const exportArgs = () => [
+    view,
+    filteredLedger,
+    { name: project.name, budget: project.budget, totalSpent: project.totalSpent, remainingBudget: project.remainingBudget },
+    {
       projectName: selectedTender?.workName,
       vendorName: selectedVendor?.name,
       itemName: selectedItem?.itemName,
       fromDate: filters.fromDate,
       toDate: filters.toDate,
       searchText: filters.searchText,
-    };
-    exportProjectPDF(filteredLedger, activeProjectMeta, activeFiltersMeta, {
-      visibleColumns,
-    });
-  };
-
-  const handleExportExcel = () => {
-    const activeProjectMeta = {
-      name: project.name,
-      budget: project.budget,
-      totalSpent: project.totalSpent,
-      remainingBudget: project.remainingBudget,
-    };
-    const activeFiltersMeta = {
-      projectName: selectedTender?.workName,
-      vendorName: selectedVendor?.name,
-      itemName: selectedItem?.itemName,
-      fromDate: filters.fromDate,
-      toDate: filters.toDate,
-      searchText: filters.searchText,
-    };
-    exportProjectExcel(filteredLedger, activeProjectMeta, activeFiltersMeta, {
-      visibleColumns,
-    });
-  };
-
-  const handleExportCSV = () => {
-    const activeFiltersMeta = {
-      projectName: selectedTender?.workName,
-      vendorName: selectedVendor?.name,
-      itemName: selectedItem?.itemName,
-      fromDate: filters.fromDate,
-      toDate: filters.toDate,
-      searchText: filters.searchText,
-    };
-    exportProjectCSV(filteredLedger, {
-      visibleColumns,
-      filters: activeFiltersMeta,
-    });
-  };
-
-  /* ---------------- Print Handler ---------------- */
-
+    },
+    { visibleColumns },
+  ];
+  const handleExportPDF = () => exportProjectPDF(...exportArgs());
+  const handleExportExcel = () => exportProjectExcel(...exportArgs());
+  const handleExportCSV = () => exportProjectCSV(...exportArgs());
   const handlePrint = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) return;
-
-    const printStyles = `
-      body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; color: #111827; }
-      h1 { font-size: 24px; color: #2563eb; margin-bottom: 5px; }
-      h2 { font-size: 16px; color: #4b5563; margin-bottom: 20px; }
-      table { border-collapse: collapse; width: 100%; margin-top: 15px; }
-      th, td { border: 1px solid #e5e7eb; padding: 10px; text-align: left; font-size: 12px; }
-      th { background-color: #f9fafb; font-weight: 600; }
-      .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 25px; }
-      .card { border: 1px solid #e5e7eb; padding: 15px; border-radius: 8px; }
-      .card-title { font-size: 12px; color: #6b7280; }
-      .card-value { font-size: 18px; font-weight: bold; margin-top: 5px; font-family: monospace; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
-      .text-right { text-align: right; font-family: monospace; font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
-      .text-red { color: #dc2626; font-weight: 600; }
-    `;
-
-    const summaryHtml = `
-      <div class="summary-grid">
-        <div class="card">
-          <div class="card-title">Project Budget</div>
-          <div class="card-value">${formatCurrency(project.budget)}</div>
-        </div>
-        <div class="card">
-          <div class="card-title">Total Spend</div>
-          <div class="card-value">${formatCurrency(project.totalSpent)}</div>
-        </div>
-        <div class="card">
-          <div class="card-title">Remaining Budget</div>
-          <div class="card-value">${formatCurrency(project.remainingBudget)}</div>
-        </div>
-      </div>
-    `;
-
-    let tableHtml = "";
-
-    if (view === "VENDOR") {
-      tableHtml = `
-        <h2>Vendor Summary</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Vendor</th>
-              <th>Items Supplied</th>
-              <th class="text-right">Total Spend</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${Object.entries(vendorSummary)
-              .map(
-                ([vendor, items]) => `
-              <tr>
-                <td><strong>${vendor}</strong></td>
-                <td>
-                  ${Object.entries(items)
-                    .map(([item, d]) => `${item} (${d.qty} ${d.unit})`)
-                    .join(", ")}
-                </td>
-                <td class="text-right text-red">${formatCurrency(Object.values(items).reduce((sum, d) => sum + d.spent, 0))}</td>
-              </tr>
-            `,
-              )
-              .join("")}
-          </tbody>
-        </table>
-      `;
-    } else if (view === "ITEM") {
-      tableHtml = `
-        <h2>Item Summary</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Total Quantity</th>
-              <th class="text-right">Total Spend</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${Object.entries(itemSummary)
-              .map(
-                ([item, d]) => `
-              <tr>
-                <td>${item}</td>
-                <td>${d.qty} ${d.unit}</td>
-                <td class="text-right text-red">${formatCurrency(d.spent)}</td>
-              </tr>
-            `,
-              )
-              .join("")}
-          </tbody>
-        </table>
-      `;
-    } else {
-      tableHtml = `
-        <h2>Ledger Details</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Vendor</th>
-              <th>Items</th>
-              <th class="text-right">Total Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${groupedLedger
-              .map(
-                (tx) => `
-              <tr>
-                <td>${formatDate(tx.date)}</td>
-                <td>${tx.vendor}</td>
-                <td>${tx.items.map((it) => `${it.name} (${it.quantity} ${it.unit})`).join(", ")}</td>
-                <td class="text-right text-red">${formatCurrency(tx.total)}</td>
-              </tr>
-            `,
-              )
-              .join("")}
-          </tbody>
-        </table>
-      `;
-    }
-
-    printWindow.document.write(`
-      <html>
-        <head>
-          <title>Project Cost Ledger Print</title>
-          <style>${printStyles}</style>
-        </head>
-        <body>
-          <h1>Project Cost Ledger Report</h1>
-          <h2>Project: ${project.name}</h2>
-          ${summaryHtml}
-          ${tableHtml}
-          <script>
-            window.onload = function() {
-              window.print();
-              window.close();
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
+    if (!printProject(...exportArgs())) alert("Please allow pop-ups to print the report.");
   };
 
   /* ---------------- 12 KPIs metrics configuration ---------------- */
 
 
   const columnLabels = Object.fromEntries(
-    Object.keys(visibleColumns).map((k) => [k, k === "transactionId" ? "Tx ID" : k.charAt(0).toUpperCase() + k.slice(1)]),
+    Object.keys(visibleColumns).map((k) => [k, { date: "Date", transactionId: "Reference", vendor: "Vendor", items: "Items", total: "Amount" }[k] || k]),
   );
   const setTemp = (key) => (val) => setTempFilters((prev) => ({ ...prev, [key]: val }));
 
@@ -1190,7 +1009,7 @@ function ProjectLedger() {
                             className="p-3 text-left cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-750"
                             onClick={() => toggleSort("transactionId")}
                           >
-                            Transaction ID{" "}
+                            Reference{" "}
                             {sortKey === "transactionId"
                               ? sortDirection === "asc"
                                 ? "▲"
@@ -1241,11 +1060,8 @@ function ProjectLedger() {
                             </td>
                           )}
                           {visibleColumns.transactionId && (
-                            <td
-                              className="p-3 text-gray-600 dark:text-gray-400 text-xs truncate max-w-[120px]"
-                              title={tx.transactionId}
-                            >
-                              {tx.transactionId}
+                            <td className="p-3 text-gray-600 dark:text-gray-400 text-xs truncate max-w-[140px]" title={tx.reference}>
+                              {tx.reference || "—"}
                             </td>
                           )}
                           {visibleColumns.vendor && (
