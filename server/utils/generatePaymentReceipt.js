@@ -259,106 +259,17 @@ export function generatePaymentReceipt(res, data) {
   card(doc, L, y, CONTENT_W, amountH, { fill: C.surface });
   label(doc, "Amount paid", L + 18, y + 18);
   drawMoney(doc, data.totalPaidAmount, L + 18, y + 32, { size: 26, font: F.bold });
-  doc.font(F.regular).fontSize(8.5).fillColor(C.muted).text(amountInWords(data.totalPaidAmount), L + 18, y + 66, { width: CONTENT_W * 0.58 });
+  doc.font(F.regular).fontSize(8.5).fillColor(C.muted).text(amountInWords(data.totalPaidAmount), L + 18, y + 66, { width: CONTENT_W - 36 });
 
-  const statX = L + CONTENT_W * 0.64;
-  const statW = R - 18 - statX;
-  const applied = data.allocatedAmount ?? (data.allocations || []).reduce((s, a) => s + (a.paidAmount || 0), 0);
-  const advance = data.unallocatedAmount ?? r2(data.totalPaidAmount - applied);
-  doc.moveTo(statX - 14, y + 16).lineTo(statX - 14, y + amountH - 16).lineWidth(0.75).strokeColor(C.border).stroke();
-  doc.font(F.regular).fontSize(9).fillColor(C.muted).text("Applied to debits", statX, y + 24, { lineBreak: false });
-  drawMoney(doc, applied, statX, y + 24, { size: 9, font: F.semibold, color: C.green, align: "right", width: statW });
-  doc.font(F.regular).fontSize(9).fillColor(C.muted).text("Kept as advance", statX, y + 44, { lineBreak: false });
-  drawMoney(doc, advance, statX, y + 44, { size: 9, font: F.semibold, color: advance > 0 ? C.blue : C.text, align: "right", width: statW });
-  doc.moveTo(statX, y + 62).lineTo(statX + statW, y + 62).lineWidth(0.5).strokeColor(C.border).stroke();
-  doc.font(F.semibold).fontSize(9).fillColor(C.text).text("Total", statX, y + 68, { lineBreak: false });
-  drawMoney(doc, data.totalPaidAmount, statX, y + 68, { size: 9, font: F.semibold, align: "right", width: statW });
+  y += amountH + 20;
 
-  y += amountH + 26;
-
-  /* ---------- Applied to (table) ---------- */
-  const allocations = data.allocations || [];
-  doc.font(F.semibold).fontSize(11).fillColor(C.text).text("Applied to", L, y, { lineBreak: false });
-  doc.font(F.regular).fontSize(8.5).fillColor(C.muted)
-    .text(allocations.length ? `${allocations.length} debit${allocations.length === 1 ? "" : "s"}, oldest first` : "", L, y + 2, { width: CONTENT_W, align: "right", lineBreak: false });
-  y += 22;
-
-  const cols = [
-    { key: "date", title: "Debit date", w: 76 },
-    { key: "desc", title: "Work / items", w: CONTENT_W - 76 - 96 - 96 },
-    { key: "total", title: "Debit total", w: 96, right: true },
-    { key: "paid", title: "Applied", w: 96, right: true },
-  ];
-  const pad = 10;
   const bottomLimit = PAGE.h - PAGE.m - FOOTER_H;
-
   const continuationHeader = () => {
     doc.font(F.semibold).fontSize(9).fillColor(C.text).text(`Payment receipt #${shortId}`, L, y, { lineBreak: false });
     doc.font(F.regular).fontSize(9).fillColor(C.muted)
       .text(`${v.name || ""} · ${date(data.paymentDate)} · continued`, L, y, { width: CONTENT_W, align: "right", lineBreak: false });
     y += 22;
   };
-
-  const drawHeader = () => {
-    doc.save().rect(L, y, CONTENT_W, 24).fill(C.surface).restore();
-    doc.moveTo(L, y + 24).lineTo(R, y + 24).lineWidth(0.75).strokeColor(C.border).stroke();
-    let x = L;
-    for (const c of cols) {
-      label(doc, c.title, x + pad, y + 8.5, c.right ? { width: c.w - pad * 2, align: "right" } : {});
-      x += c.w;
-    }
-    y += 24;
-  };
-
-  if (!allocations.length) {
-    card(doc, L, y, CONTENT_W, 46);
-    doc.font(F.regular).fontSize(9).fillColor(C.muted)
-      .text("Not applied to any debit yet — the full amount is kept as advance for this vendor's next debits.", L + 16, y + 17, { width: CONTENT_W - 32 });
-    y += 46 + 20;
-  } else {
-    drawHeader();
-    for (const a of allocations) {
-      const title = a.workName || "—";
-      const items = a.items?.length ? a.items.slice(0, 3).join(", ") + (a.items.length > 3 ? ` +${a.items.length - 3} more` : "") : "";
-      const sub = [items, a.reference ? `Ref ${a.reference}` : null, a.deleted ? "debit since deleted" : null].filter(Boolean).join(" · ");
-      const descW = cols[1].w - pad * 2;
-      doc.font(F.medium).fontSize(9);
-      const h1 = doc.heightOfString(title, { width: descW });
-      doc.font(F.regular).fontSize(8);
-      const h2 = sub ? doc.heightOfString(sub, { width: descW }) + 2 : 0;
-      const rowH = Math.max(30, h1 + h2 + 16);
-
-      if (y + rowH > bottomLimit) {
-        doc.addPage();
-        y = PAGE.m;
-        continuationHeader();
-        drawHeader();
-      }
-
-      let x = L;
-      doc.font(F.regular).fontSize(9).fillColor(C.body).text(date(a.debitDate), x + pad, y + 9, { lineBreak: false });
-      x += cols[0].w;
-      doc.font(F.medium).fontSize(9).fillColor(C.text).text(title, x + pad, y + 9, { width: descW });
-      if (sub) doc.font(F.regular).fontSize(8).fillColor(C.muted).text(sub, x + pad, y + 9 + h1 + 2, { width: descW });
-      x += cols[1].w;
-      drawMoney(doc, a.debitGrandTotal, x + pad, y + 9, { size: 9, color: C.body, align: "right", width: cols[2].w - pad * 2 });
-      x += cols[2].w;
-      drawMoney(doc, a.paidAmount, x + pad, y + 9, { size: 9, font: F.semibold, color: C.green, align: "right", width: cols[3].w - pad * 2 });
-
-      y += rowH;
-      doc.moveTo(L, y).lineTo(R, y).lineWidth(0.5).strokeColor(C.divider).stroke();
-    }
-
-    if (y + 30 > bottomLimit) {
-      doc.addPage();
-      y = PAGE.m;
-      continuationHeader();
-    }
-    doc.moveTo(L, y).lineTo(R, y).lineWidth(0.75).strokeColor(C.border).stroke();
-    doc.font(F.semibold).fontSize(9).fillColor(C.text).text("Total applied", L + pad, y + 10, { lineBreak: false });
-    drawMoney(doc, applied, R - cols[3].w + pad, y + 10, { size: 9, font: F.bold, color: C.green, align: "right", width: cols[3].w - pad * 2 });
-    y += 36;
-  }
 
   /* ---------- Notes ---------- */
   if (data.notes) {

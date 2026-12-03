@@ -162,16 +162,6 @@ CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
       return res.status(404).json({ message: "Receipt not found" });
     }
 
-    const allocations = await PaymentAllocation.find({
-      creditTransactionId: credit._id,
-    })
-      .sort({ createdAt: 1 })
-      .populate({
-        path: "debitTransactionId",
-        select: "transactionDate grandTotal referenceNumber items tenderId",
-        populate: { path: "tenderId", select: "workName" },
-      });
-
     const receiptData = {
       creditId: credit._id,
       paymentDate: credit.paymentDate,
@@ -186,22 +176,6 @@ CreditApp.get("/credit/:id/receipt", requireAuth(), async (req, res) => {
         address: credit.vendorId?.address,
       },
       totalPaidAmount: credit.totalPaidAmount,
-      allocatedAmount: credit.allocatedAmount,
-      unallocatedAmount: credit.unallocatedAmount,
-
-      // Snapshot fields keep a row readable even if the debit was later deleted.
-      allocations: allocations.map((a) => {
-        const d = a.debitTransactionId;
-        return {
-          debitDate: d?.transactionDate ?? a.debitDate,
-          reference: d?.referenceNumber || null,
-          workName: d?.tenderId?.workName || a.debitWorkName || null,
-          items: (d?.items ?? a.debitItems ?? []).map((i) => i.itemName),
-          debitGrandTotal: d?.grandTotal ?? a.debitGrandTotal,
-          paidAmount: a.paidAmount,
-          deleted: !d,
-        };
-      }),
     };
 
     generatePaymentReceipt(res, receiptData);
