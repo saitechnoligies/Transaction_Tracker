@@ -782,3 +782,80 @@ test("receipt amount in words uses the Indian system", async () => {
   assert.equal(amountInWords(37319978), "Rupees Three Crore Seventy Three Lakh Nineteen Thousand Nine Hundred Seventy Eight Only");
   assert.equal(amountInWords(0.07), "Rupees Zero and Seven Paise Only");
 });
+
+/* ================================================================== */
+/* Tender delete / archive                                             */
+/* ================================================================== */
+
+test("tender usage reports debits and payments", async () => {
+  const vendor = await makeVendor();
+  const tender = await makeTender();
+  await createDebit({ tender, vendor, items: [line(1000)] });
+  await createDebit({ tender, vendor, items: [line(500.5)] });
+  await pay(vendor, 1200);
+  const r = await api("GET", `/tender/${tender._id}/usage`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(
+    { debits: r.data.debits, debitTotal: r.data.debitTotal, paidOnDebits: r.data.paidOnDebits, paymentsApplied: r.data.paymentsApplied, canDelete: r.data.canDelete },
+    { debits: 2, debitTotal: 1500.5, paidOnDebits: 1200, paymentsApplied: 1, canDelete: false },
+  );
+});
+
+test("a tender with debits can't be deleted, and nothing changes", async () => {
+  const vendor = await makeVendor();
+  const tender = await makeTender();
+  await createDebit({ tender, vendor, items: [line(250)] });
+  const r = await api("DELETE", `/tender/${tender._id}`, { confirmNoticeNo: tender.tenderNoticeNo });
+  assert.equal(r.status, 409);
+  assert.match(r.data.message, /1 debit/);
+  assert.equal(r.data.usage.debits, 1);
+  assert.equal((await api("GET", `/tender/${tender._id}`)).status, 200, "still there");
+});
+
+test("deleting a tender needs the exact notice number", async () => {
+  const tender = await makeTender();
+  const wrong = await api("DELETE", `/tender/${tender._id}`, { confirmNoticeNo: "nope" });
+  assert.equal(wrong.status, 400);
+  const missing = await api("DELETE", `/tender/${tender._id}`);
+  assert.equal(missing.status, 400);
+  assert.equal((await api("GET", `/tender/${tender._id}`)).status, 200);
+});
+
+test("an unused tender is deleted permanently; payments that named it keep their money", async () => {
+  const vendor = await makeVendor();
+  const tender = await makeTender();
+  const p = await api("POST", "/transaction/credit", {
+    vendorId: vendor._id, tenderId: tender._id, paymentDate: "2026-03-01", paymentMode: "CASH", totalPaidAmount: 75,
+  });
+  const r = await api("DELETE", `/tender/${tender._id}`, { confirmNoticeNo: ` ${tender.tenderNoticeNo} ` });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.paymentsUnlinked, 1);
+  assert.equal((await api("GET", `/tender/${tender._id}`)).status, 404);
+  const credit = await getCredit(p.data.creditTransactionId);
+  assert.equal(credit.totalPaidAmount, 75);
+  assert.equal(credit.tenderId, undefined);
+  // another user's tender can't be deleted
+  const other = await makeTender(1000, "user_2");
+  assert.equal((await api("DELETE", `/tender/${other._id}`, { confirmNoticeNo: other.tenderNoticeNo })).status, 404);
+});
+
+test("archived tenders are hidden by default, blocked for new debits, and can be restored", async () => {
+  const vendor = await makeVendor();
+  const tender = await makeTender();
+  const a = await api("PATCH", `/tender/${tender._id}/archive`);
+  assert.equal(a.status, 200);
+  assert.equal(a.data.isArchived, true);
+
+  const ids = async (q = "") => (await api("GET", `/tender${q}`)).data.map((t) => t._id);
+  assert.ok(!(await ids()).includes(tender._id), "hidden by default");
+  assert.ok((await ids("?archived=include")).includes(tender._id));
+  assert.ok((await ids("?archived=only")).includes(tender._id));
+
+  const blocked = await createDebit({ tender, vendor, items: [line(10)] });
+  assert.equal(blocked.status, 400, "no new debits on an archived tender");
+
+  const u = await api("PATCH", `/tender/${tender._id}/unarchive`);
+  assert.equal(u.data.isArchived, false);
+  assert.ok((await ids()).includes(tender._id));
+  assert.equal((await createDebit({ tender, vendor, items: [line(10)] })).status, 201);
+});

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, FileText, Plus, RotateCcw } from "lucide-react";
+import { ArchiveRestore, CheckCircle2, FileText, Plus, RotateCcw } from "lucide-react";
 import toast from "react-hot-toast";
 import axiosInstance from "../../apis/axiosInstance";
-import { Amount, EmptyState, PageHeader, StatusBadge, TableSkeleton } from "../ui";
+import { Amount, Badge, EmptyState, PageHeader, StatusBadge, TableSkeleton } from "../ui";
 import ListToolbar from "../ListToolbar";
 import RowActions from "../RowActions";
 
@@ -11,6 +11,7 @@ const FILTERS = [
   ["ALL", "All"],
   ["ACTIVE", "Active"],
   ["COMPLETED", "Completed"],
+  ["ARCHIVED", "Archived"],
 ];
 
 function UsageBar({ tender }) {
@@ -37,7 +38,7 @@ function TenderList() {
 
   useEffect(() => {
     axiosInstance
-      .get("/tender")
+      .get("/tender?archived=include") // archived ones show under the Archived filter
       .then((res) => setTenders(res.data))
       .catch(() => toast.error("Failed to load tenders"))
       .finally(() => setLoading(false));
@@ -47,10 +48,13 @@ function TenderList() {
     const q = search.trim().toLowerCase();
     return tenders.filter(
       (t) =>
-        (status === "ALL" || t.status === status) &&
+        (status === "ARCHIVED" ? t.isArchived : !t.isArchived && (status === "ALL" || t.status === status)) &&
         (!q || [t.workName, t.department, t.tenderNoticeNo].some((v) => v?.toLowerCase().includes(q))),
     );
   }, [tenders, search, status]);
+
+  const archivedCount = tenders.filter((t) => t.isArchived).length;
+  const onlyArchivedLeft = status !== "ARCHIVED" && !search.trim() && archivedCount > 0 && archivedCount === tenders.length;
 
   const changeStatus = async (id, action) => {
     const ask = action === "complete" ? "Mark this tender as completed?" : "Reopen this tender?";
@@ -64,8 +68,22 @@ function TenderList() {
     }
   };
 
+  const restore = async (id) => {
+    try {
+      const res = await axiosInstance.patch(`/tender/${id}/unarchive`);
+      setTenders((prev) => prev.map((t) => (t._id === id ? { ...t, ...res.data } : t)));
+      toast.success("Tender restored");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to restore tender");
+    }
+  };
+
   const statusAction = (t) =>
-    t.status === "ACTIVE" ? (
+    t.isArchived ? (
+      <button onClick={() => restore(t._id)} className="icon-btn" title="Restore" aria-label="Restore">
+        <ArchiveRestore className="h-4 w-4" />
+      </button>
+    ) : t.status === "ACTIVE" ? (
       <button onClick={() => changeStatus(t._id, "complete")} className="icon-btn" title="Mark completed" aria-label="Mark completed">
         <CheckCircle2 className="h-4 w-4" />
       </button>
@@ -114,9 +132,21 @@ function TenderList() {
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={FileText}
-            title={tenders.length ? "No matching tenders" : "No tenders yet"}
-            description={tenders.length ? "Try a different search or filter." : "Add a tender to start recording debits."}
-            action={tenders.length ? null : addButton}
+            title={tenders.length ? (onlyArchivedLeft ? "No open tenders" : "No matching tenders") : "No tenders yet"}
+            description={
+              !tenders.length
+                ? "Add a tender to start recording debits."
+                : onlyArchivedLeft
+                  ? `${archivedCount} archived tender${archivedCount === 1 ? "" : "s"} — see the Archived filter.`
+                  : "Try a different search or filter."
+            }
+            action={
+              !tenders.length ? addButton : onlyArchivedLeft ? (
+                <button onClick={() => setStatus("ARCHIVED")} className="btn btn-secondary">
+                  Show archived
+                </button>
+              ) : null
+            }
           />
         ) : (
           <>
@@ -129,7 +159,7 @@ function TenderList() {
                       <p className="font-medium text-gray-900 dark:text-gray-100">{t.workName}</p>
                       <p className="muted mt-0.5 text-xs">{t.department}</p>
                     </Link>
-                    <StatusBadge status={t.status} />
+                    {t.isArchived ? <Badge tone="amber">Archived</Badge> : <StatusBadge status={t.status} />}
                   </div>
                   <div className="flex items-end justify-between">
                     <div>
@@ -138,7 +168,7 @@ function TenderList() {
                         <UsageBar tender={t} />
                       </div>
                     </div>
-                    <RowActions editTo={t.status === "ACTIVE" ? `/tenders/${t._id}/edit` : null}>
+                    <RowActions editTo={t.status === "ACTIVE" && !t.isArchived ? `/tenders/${t._id}/edit` : null}>
                       {statusAction(t)}
                     </RowActions>
                   </div>
@@ -180,12 +210,12 @@ function TenderList() {
                         <UsageBar tender={t} />
                       </td>
                       <td>
-                        <StatusBadge status={t.status} />
+                        {t.isArchived ? <Badge tone="amber">Archived</Badge> : <StatusBadge status={t.status} />}
                       </td>
                       <td>
                         <RowActions
                           viewTo={`/tenders/${t._id}`}
-                          editTo={t.status === "ACTIVE" ? `/tenders/${t._id}/edit` : null}
+                          editTo={t.status === "ACTIVE" && !t.isArchived ? `/tenders/${t._id}/edit` : null}
                         >
                           {statusAction(t)}
                         </RowActions>

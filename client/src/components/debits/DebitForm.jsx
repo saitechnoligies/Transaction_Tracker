@@ -62,7 +62,8 @@ export default function DebitForm({ initialValues, allowInstant = false, onSubmi
   const totals = calcDebitTotals(watchedItems);
 
   useEffect(() => {
-    Promise.all([axiosInstance.get("/tender"), axiosInstance.get("/contact"), axiosInstance.get("/item")])
+    // archived=include so a debit on an archived tender still shows its tender when edited
+    Promise.all([axiosInstance.get("/tender?archived=include"), axiosInstance.get("/contact"), axiosInstance.get("/item")])
       .then(([t, c, i]) => {
         setTenders(t.data);
         setVendors(c.data);
