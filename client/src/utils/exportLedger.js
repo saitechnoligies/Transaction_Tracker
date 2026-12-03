@@ -1,65 +1,5 @@
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
-import { saveAs } from "file-saver";
-
-const toNumber = (val) => {
-  const num = Number(val);
-  return isNaN(num) ? 0 : num;
-};
-
-const formatExcelCells = (ws, isSummary = false) => {
-  if (!ws) return;
-  Object.keys(ws).forEach(key => {
-    if (key[0] === '!') return;
-    const cell = ws[key];
-    if (cell && typeof cell.v === 'number') {
-      cell.t = 'n';
-      if (isSummary) {
-        const rowNum = key.replace(/[A-Z]/g, '');
-        const metricCell = ws['A' + rowNum] || ws['Filter' + rowNum];
-        const metricName = metricCell ? String(metricCell.v).toLowerCase() : '';
-        if (
-          metricName.includes('amount') ||
-          metricName.includes('balance') ||
-          metricName.includes('value') ||
-          metricName.includes('spent') ||
-          metricName.includes('payable') ||
-          metricName.includes('paid') ||
-          metricName.includes('credit') ||
-          metricName.includes('budget') ||
-          metricName.includes('cost') ||
-          metricName.includes('spend')
-        ) {
-          cell.z = '₹#,##0.00';
-        } else {
-          cell.z = '#,##0';
-        }
-      } else {
-        const colLetter = key.replace(/[0-9]/g, '');
-        const headerCell = ws[colLetter + '1'];
-        const headerName = headerCell ? String(headerCell.v).toLowerCase() : '';
-        if (
-          headerName.includes('total') ||
-          headerName.includes('paid') ||
-          headerName.includes('balance') ||
-          headerName.includes('amount') ||
-          headerName.includes('average') ||
-          headerName.includes('value') ||
-          headerName.includes('spend') ||
-          headerName.includes('payable') ||
-          headerName.includes('credit') ||
-          headerName.includes('budget') ||
-          headerName.includes('cost')
-        ) {
-          cell.z = '₹#,##0.00';
-        } else {
-          cell.z = '#,##0';
-        }
-      }
-    }
-  });
-};
+import { round2 } from "./money";
+import { dateText, exportReportCSV, exportReportExcel, exportReportPDF, printReport } from "./reportKit";
 
 // Format currency
 export const formatIndianNumber = (amount) => {
@@ -230,112 +170,68 @@ export const filterLedger = (ledger, { fromDate, toDate, entryType, searchText }
         const query = searchText.toLowerCase();
         const workName = (l.workName || "General").toLowerCase();
         const desc = (l.description || "").toLowerCase();
+        const ref = `${l.reference || ""} ${l.receiptNo || ""}`.toLowerCase();
         const itemsMatch = l.items?.some(it => (it.name || "").toLowerCase().includes(query)) || false;
-        
-        if (!workName.includes(query) && !desc.includes(query) && !itemsMatch) return false;
+
+        if (!workName.includes(query) && !desc.includes(query) && !ref.includes(query) && !itemsMatch) return false;
       }
       return true;
     });
   }
 };
 
-// Calculate summary calculations
-export const calculateLedgerSummary = (ledger, isAllVendors) => {
-  const defaults = {
-    totalPayable: 0,
-    totalPaid: 0,
-    outstandingBalance: 0,
-    availableCredit: 0,
-    totalDebitEntries: 0,
-    totalCreditEntries: 0,
-    netBalance: 0,
-    averageValue: 0,
-    largestDebit: 0,
-    largestCredit: 0,
-    uniqueVendors: 0,
-    totalLedgerEntries: 0
-  };
-
-  if (!ledger || ledger.length === 0) return defaults;
-
+// Summary of the shown entries. For one vendor, `openingBalance` (what was
+// owed before the From date) is carried into the closing balance, so
+// outstanding / advance match the running balance.
+export const calculateLedgerSummary = (ledger, isAllVendors, openingBalance = 0) => {
+  const list = ledger || [];
   if (isAllVendors) {
-    let totalPayable = 0;
-    let totalPaid = 0;
-    let outstandingBalance = 0;
-    let availableCredit = 0;
-    let largestPayable = 0;
-    let largestPaid = 0;
-
-    ledger.forEach(v => {
-      totalPayable += Number(v.totalPayable || 0);
-      totalPaid += Number(v.totalPaid || 0);
-      outstandingBalance += Number(v.outstandingBalance || 0);
-      availableCredit += Number(v.availableCredit || 0);
-      if (Number(v.totalPayable || 0) > largestPayable) largestPayable = Number(v.totalPayable);
-      if (Number(v.totalPaid || 0) > largestPaid) largestPaid = Number(v.totalPaid);
-    });
-
+    const sum = (k) => round2(list.reduce((s, v) => s + Number(v[k] || 0), 0));
+    const totalPayable = sum("totalPayable");
+    const totalPaid = sum("totalPaid");
+    const outstandingBalance = sum("outstandingBalance");
+    const availableCredit = sum("availableCredit");
     return {
+      openingBalance: 0,
       totalPayable,
       totalPaid,
       outstandingBalance,
       availableCredit,
+      netBalance: round2(outstandingBalance - availableCredit),
       totalDebitEntries: 0,
       totalCreditEntries: 0,
-      netBalance: outstandingBalance - availableCredit,
-      averageValue: (totalPayable + totalPaid) / (ledger.length * 2 || 1),
-      largestDebit: largestPayable,
-      largestCredit: largestPaid,
-      uniqueVendors: ledger.length,
-      totalLedgerEntries: ledger.length
-    };
-  } else {
-    let totalPayable = 0;
-    let totalPaid = 0;
-    let totalDebitEntries = 0;
-    let totalCreditEntries = 0;
-    let largestDebit = 0;
-    let largestCredit = 0;
-    let nonZeroCount = 0;
-    let sumValues = 0;
-
-    ledger.forEach(l => {
-      if (l.type === "DEBIT") {
-        const val = Number(l.debit || 0);
-        totalPayable += val;
-        totalDebitEntries++;
-        if (val > largestDebit) largestDebit = val;
-        if (val > 0) {
-          nonZeroCount++;
-          sumValues += val;
-        }
-      } else {
-        const val = Number(l.credit || 0);
-        totalPaid += val;
-        totalCreditEntries++;
-        if (val > largestCredit) largestCredit = val;
-        if (val > 0) {
-          nonZeroCount++;
-          sumValues += val;
-        }
-      }
-    });
-
-    return {
-      totalPayable,
-      totalPaid,
-      outstandingBalance: Math.max(totalPayable - totalPaid, 0),
-      availableCredit: Math.max(totalPaid - totalPayable, 0),
-      totalDebitEntries,
-      totalCreditEntries,
-      netBalance: totalPayable - totalPaid,
-      averageValue: nonZeroCount > 0 ? sumValues / nonZeroCount : 0,
-      largestDebit,
-      largestCredit,
-      uniqueVendors: 1,
-      totalLedgerEntries: ledger.length
+      uniqueVendors: list.length,
+      totalLedgerEntries: list.length,
     };
   }
+
+  let totalPayable = 0;
+  let totalPaid = 0;
+  let totalDebitEntries = 0;
+  list.forEach((l) => {
+    if (l.type === "DEBIT") {
+      totalPayable += Number(l.debit || 0);
+      totalDebitEntries++;
+    } else {
+      totalPaid += Number(l.credit || 0);
+    }
+  });
+  totalPayable = round2(totalPayable);
+  totalPaid = round2(totalPaid);
+  const opening = round2(openingBalance);
+  const netBalance = round2(opening + totalPayable - totalPaid);
+  return {
+    openingBalance: opening,
+    totalPayable,
+    totalPaid,
+    outstandingBalance: Math.max(netBalance, 0),
+    availableCredit: Math.max(-netBalance, 0),
+    netBalance,
+    totalDebitEntries,
+    totalCreditEntries: list.length - totalDebitEntries,
+    uniqueVendors: 1,
+    totalLedgerEntries: list.length,
+  };
 };
 
 // Sort entries
@@ -424,541 +320,122 @@ export const groupLedger = (ledger, groupBy, isAllVendors) => {
   return Object.values(groups);
 };
 
-// Filename computation
-const getExportFilename = (filters, extension) => {
-  const base = "Vendor_Ledger";
-  let rangeStr = "";
-  if (filters.fromDate && filters.toDate) {
-    rangeStr = `_${filters.fromDate}_to_${filters.toDate}`;
-  } else if (filters.fromDate) {
-    rangeStr = `_from_${filters.fromDate}`;
-  } else if (filters.toDate) {
-    rangeStr = `_to_${filters.toDate}`;
-  } else {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    rangeStr = `_${y}-${m}-${day}`;
+
+/* ---------------- Exports (PDF, Excel, CSV, Print) ----------------
+ * One column list per view (single vendor / all vendors), same labels as the
+ * Vendor Ledger screen; every format follows the Columns menu. With a From
+ * date the single-vendor report starts with an opening-balance row and the
+ * Balance total is the closing balance.
+ */
+
+export const ENTRY_LABELS = { DEBIT: "Debit", CREDIT: "Payment" };
+
+/** "Steel rods (40 nos), Binding wire (12 kg)" for debits; mode + reference for payments. */
+export const entryDetails = (l) => {
+  if (l.opening) return "Opening balance";
+  if (l.type === "DEBIT") {
+    return l.items?.map((it) => (it.quantity ? `${it.name} (${it.quantity}${it.unit ? ` ${it.unit}` : ""})` : it.name)).join(", ") || "—";
   }
-  return `${base}${rangeStr}.${extension}`;
+  return [l.description || "Payment", l.reference ? `Ref ${l.reference}` : "", l.isInstant ? "Instant" : ""].filter(Boolean).join(" · ");
 };
 
-// 7. PDF Export
-export const exportLedgerPDF = (ledger, filters, options) => {
-  if (!ledger) return;
+const SINGLE_COLUMNS = [
+  { key: "date", label: "Date", value: (l) => dateText(l.date) },
+  { key: "type", label: "Type", value: (l) => (l.opening ? "" : ENTRY_LABELS[l.type] || l.type) },
+  { key: "details", label: "Description", value: entryDetails, wide: true },
+  { key: "work", label: "Work", value: (l) => (l.opening || l.type !== "DEBIT" ? "" : l.workName || "—") },
+  { key: "debit", label: "Debit", value: (l) => Number(l.debit) || 0, money: true, blankZero: true },
+  { key: "credit", label: "Credit", value: (l) => Number(l.credit) || 0, money: true, blankZero: true },
+  { key: "balance", label: "Balance", value: (l) => Number(l.balance) || 0, money: true },
+];
 
-  const isAllVendors = options.isAllVendors;
-  const summary = calculateLedgerSummary(ledger, isAllVendors);
+const ALL_COLUMNS = [
+  { key: "vendor", label: "Vendor", value: (v) => v.vendorName || "—" },
+  { key: "phone", label: "Phone", value: (v) => v.phone || "—" },
+  { key: "payable", label: "Payable", value: (v) => Number(v.totalPayable) || 0, money: true },
+  { key: "paid", label: "Paid", value: (v) => Number(v.totalPaid) || 0, money: true },
+  { key: "outstanding", label: "Outstanding", value: (v) => Number(v.outstandingBalance) || 0, money: true },
+  { key: "credit", label: "Advance", value: (v) => Number(v.availableCredit) || 0, money: true },
+];
 
-  let allColumns = [];
-  if (isAllVendors) {
-    allColumns = [
-      { key: "vendor", label: "Vendor" },
-      { key: "phone", label: "Phone" },
-      { key: "payable", label: "Payable" },
-      { key: "paid", label: "Paid" },
-      { key: "outstanding", label: "Outstanding" },
-      { key: "credit", label: "Credit" }
-    ];
-  } else {
-    allColumns = [
-      { key: "date", label: "Date" },
-      { key: "type", label: "Entry Type" },
-      { key: "details", label: "Description" },
-      { key: "work", label: "Work" },
-      { key: "debit", label: "Debit" },
-      { key: "credit", label: "Credit" },
-      { key: "balance", label: "Running Balance" }
-    ];
-  }
+/** Column labels for the screen's Columns menu (same as the exports). */
+export const LEDGER_COLUMN_LABELS = {
+  single: Object.fromEntries(SINGLE_COLUMNS.map((c) => [c.key, c.label])),
+  all: Object.fromEntries(ALL_COLUMNS.map((c) => [c.key, c.label])),
+};
 
-  const activeCols = allColumns.filter(c => options.visibleColumns[c.key] !== false);
-  const headLabels = activeCols.map(c => c.label);
-  const currencyCols = [];
-  activeCols.forEach((col, idx) => {
-    if (["payable", "paid", "outstanding", "credit", "debit", "balance"].includes(col.key)) {
-      currencyCols.push(idx);
-    }
-  });
+const SCOPE_LABELS = { filtered: "Filtered rows", page: "Current page", entire: "Entire ledger" };
 
-  const useLandscape = activeCols.length > 5;
-  const doc = new jsPDF({
-    orientation: useLandscape ? "landscape" : "portrait",
-    unit: "mm",
-    format: "a4"
-  });
+function ledgerReport(entries, filters = {}, { isAllVendors, visibleColumns = {}, groupBy = "none", openingBalance = 0, scope = "filtered" } = {}) {
+  const base = isAllVendors ? ALL_COLUMNS : SINGLE_COLUMNS;
+  let columns = base.filter((c) => visibleColumns[c.key] !== false);
+  if (!columns.length) columns = base;
 
-  const pw = doc.internal.pageSize.width;
-  const ph = doc.internal.pageSize.height;
+  const s = calculateLedgerSummary(entries, isAllVendors, openingBalance);
+  const showOpening = !isAllVendors && !!filters.fromDate;
+  const typeLabel = { DEBIT: "Debits", CREDIT: "Payments" }[filters.entryType] || "All";
 
-  // Header Title
-  doc.setFontSize(22);
-  doc.setTextColor(37, 99, 235); // blue-600
-  doc.text("Vendor Ledger Report", 14, 20);
-
-  // Metadata
-  doc.setFontSize(9);
-  doc.setTextColor(75, 85, 99);
-  doc.text("Company Name: TransactionTracker Inc.", 14, 26);
-  doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 31);
-
-  // Logo Placeholder
-  doc.setDrawColor(37, 99, 235);
-  doc.setLineWidth(0.8);
-  doc.rect(pw - 45, 14, 30, 14);
-  doc.setFontSize(8);
-  doc.setTextColor(37, 99, 235);
-  doc.text("LOGO PLACEHOLDER", pw - 43, 22);
-
-  // Divider
-  doc.setDrawColor(229, 231, 235);
-  doc.line(14, 35, pw - 14, 35);
-
-  // Applied Filters Section
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 39);
-  doc.setFont("helvetica", "bold");
-  doc.text("Applied Filters:", 14, 41);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(75, 85, 99);
-  const filterList = [
-    `Vendor: ${filters.vendorName || "All"}`,
-    `From Date: ${filters.fromDate || "Any"}`,
-    `To Date: ${filters.toDate || "Any"}`,
-    `Entry Type: ${filters.entryType || "All"}`,
-    `Search: ${filters.searchText || "None"}`
-  ];
-  doc.text(filterList.slice(0, 3).join("   |   "), 14, 46);
-  doc.text(filterList.slice(3).join("   |   "), 14, 51);
-
-  // Summary Metrics Section
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 39);
-  doc.text("Summary Analytics:", 14, 59);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(75, 85, 99);
-
-  // Layout Summary boxes
-  const metrics = [
-    { label: "Payable", val: formatCurrency(summary.totalPayable) },
-    { label: "Paid", val: formatCurrency(summary.totalPaid) },
-    { label: "Outstanding", val: formatCurrency(summary.outstandingBalance) },
-    { label: "Credit Avail", val: formatCurrency(summary.availableCredit) },
-    { label: "Net Balance", val: formatCurrency(summary.netBalance) }
-  ];
-
-  const colWidth = (pw - 28) / 5;
-  metrics.forEach((m, idx) => {
-    const x = 14 + idx * colWidth;
-    doc.setDrawColor(243, 244, 246);
-    doc.setFillColor(249, 250, 251);
-    doc.rect(x, 63, colWidth - 1, 15, "FD");
-
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(31, 41, 55);
-    doc.setFontSize(8);
-    doc.text(m.val, x + 1.5, 68);
-
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(107, 114, 128);
-    doc.setFontSize(7);
-    doc.text(m.label, x + 1.5, 74);
-  });
-
-  const createRowData = (item) => {
-    return activeCols.map(col => {
-      if (isAllVendors) {
-        switch (col.key) {
-          case "vendor": return item.vendorName || "—";
-          case "phone": return item.phone || "—";
-          case "payable": return formatCurrency(item.totalPayable);
-          case "paid": return formatCurrency(item.totalPaid);
-          case "outstanding": return formatCurrency(item.outstandingBalance);
-          case "credit": return formatCurrency(item.availableCredit);
-          default: return "";
-        }
-      } else {
-        switch (col.key) {
-          case "date": return formatDate(item.date);
-          case "type": return item.type || "—";
-          case "details":
-            if (item.type === "DEBIT") {
-              const itNames = item.items?.map(it => it.name).join(", ");
-              return itNames ? `${itNames} (${item.items?.length} items)` : "—";
-            }
-            return item.description || "—";
-          case "work": return item.workName || "General";
-          case "debit": return item.debit ? formatCurrency(item.debit) : "—";
-          case "credit": return item.credit ? formatCurrency(item.credit) : "—";
-          case "balance": return formatCurrency(item.balance);
-          default: return "";
-        }
-      }
-    });
+  const spec = {
+    title: "Vendor ledger",
+    subtitle: filters.vendorName || "",
+    fileBase: `Vendor_Ledger_${isAllVendors ? "All_vendors" : filters.vendorName || "Vendor"}`,
+    dateRange: filters,
+    filters: [
+      ["Vendor", filters.vendorName || "All vendors"],
+      ...(isAllVendors
+        ? []
+        : [
+            ["From", filters.fromDate || "Any"],
+            ["To", filters.toDate || "Any"],
+            ["Entries", typeLabel],
+          ]),
+      ...(filters.searchText ? [["Search", `"${filters.searchText}"`]] : []),
+      ...(scope !== "filtered" ? [["Exported", SCOPE_LABELS[scope] || scope]] : []),
+    ],
+    stats: [
+      ...(showOpening ? [{ label: "Opening balance", value: s.openingBalance, money: true }] : []),
+      { label: isAllVendors ? "Total payable" : "Debits", value: s.totalPayable, money: true },
+      { label: isAllVendors ? "Total paid" : "Payments", value: s.totalPaid, money: true },
+      { label: "Outstanding", value: s.outstandingBalance, money: true },
+      { label: "Advance", value: s.availableCredit, money: true },
+    ],
+    columns,
+    rows: entries,
+    totals: columns.filter((c) => c.money && c.key !== "balance").map((c) => c.key),
   };
 
-  const drawPageBackgroundAndFooter = () => {
-    for (let i = 1; i <= doc.internal.getNumberOfPages(); i++) {
-      doc.setPage(i);
-      
-      // Watermark
-      doc.saveGraphicsState();
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(26);
-      doc.setTextColor(243, 243, 243);
-      doc.text("Generated by Inventory Management System", pw / 2, ph / 2, {
-        align: "center",
-        angle: 45
-      });
-      doc.restoreGraphicsState();
-
-      // Footer
-      doc.setFontSize(8);
-      doc.setTextColor(107, 114, 128);
-      doc.text(`Page ${i} of ${doc.internal.getNumberOfPages()}`, 14, ph - 10);
-      doc.text("Prepared By: System", pw - 14 - 30, ph - 10);
-    }
-  };
-
-  if (!isAllVendors && options.groupBy && options.groupBy !== "none") {
-    const groups = groupLedger(ledger, options.groupBy, false);
-    let currentY = 83;
-
-    groups.forEach(group => {
-      if (currentY > ph - 40) {
-        doc.addPage();
-        currentY = 20;
-      }
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.setTextColor(37, 99, 235);
-      doc.text(`Group: ${group.name}`, 14, currentY);
-      currentY += 4;
-
-      const groupRows = group.entries.map(createRowData);
-      const footRow = activeCols.map(col => {
-        if (col.key === "details") return "Subtotal";
-        if (col.key === "debit") return formatCurrency(group.debitSubtotal);
-        if (col.key === "credit") return formatCurrency(group.creditSubtotal);
-        return "";
-      });
-
-      autoTable(doc, {
-        startY: currentY,
-        head: [headLabels],
-        body: groupRows,
-        foot: [footRow],
-        theme: "striped",
-        headStyles: { fillColor: [37, 99, 235] },
-        footStyles: { fillColor: [243, 244, 246], textColor: [17, 24, 39], fontStyle: "bold" },
-        styles: { fontSize: 8 },
-        margin: { left: 14, right: 14 },
-        didParseCell: (data) => {
-          if (currencyCols.includes(data.column.index)) {
-            data.cell.styles.halign = "right";
-          }
-        }
-      });
-
-      currentY = doc.lastAutoTable.finalY + 8;
-    });
-  } else {
-    const rows = ledger.map(createRowData);
-    let footRow = [];
-    if (isAllVendors) {
-      footRow = activeCols.map(col => {
-        if (col.key === "phone") return "Grand Total";
-        if (col.key === "payable") return formatCurrency(summary.totalPayable);
-        if (col.key === "paid") return formatCurrency(summary.totalPaid);
-        if (col.key === "outstanding") return formatCurrency(summary.outstandingBalance);
-        if (col.key === "credit") return formatCurrency(summary.availableCredit);
-        return "";
-      });
-    } else {
-      footRow = activeCols.map(col => {
-        if (col.key === "work") return "Totals";
-        if (col.key === "debit") return formatCurrency(summary.totalPayable);
-        if (col.key === "credit") return formatCurrency(summary.totalPaid);
-        if (col.key === "balance") return formatCurrency(summary.netBalance);
-        return "";
-      });
-    }
-
-    autoTable(doc, {
-      startY: 83,
-      head: [headLabels],
-      body: rows,
-      foot: [footRow],
-      theme: "striped",
-      headStyles: { fillColor: [37, 99, 235] },
-      footStyles: { fillColor: [243, 244, 246], textColor: [17, 24, 39], fontStyle: "bold" },
-      styles: { fontSize: 8 },
-      margin: { left: 14, right: 14 },
-      didParseCell: (data) => {
-        if (currencyCols.includes(data.column.index)) {
-          data.cell.styles.halign = "right";
-        }
-      }
-    });
+  if (!isAllVendors) {
+    if (columns.some((c) => c.key === "balance")) spec.footValues = { balance: s.netBalance };
+    if (showOpening) spec.leadRows = [{ opening: true, date: filters.fromDate, debit: 0, credit: 0, balance: s.openingBalance }];
+    const groups = groupLedger(entries, groupBy, false);
+    if (groups) spec.groups = groups.map((g) => ({ title: g.name, rows: g.entries }));
   }
+  return spec;
+}
 
-  drawPageBackgroundAndFooter();
+/** Excel/CSV only: reference and receipt numbers as their own columns. */
+const extraColumns = (isAllVendors) =>
+  isAllVendors
+    ? []
+    : [
+        { key: "reference", label: "Reference", value: (l) => l.reference || "" },
+        { key: "receipt", label: "Receipt no.", value: (l) => l.receiptNo || "" },
+      ];
 
-  const pdfFilename = getExportFilename(filters, "pdf");
-  doc.save(pdfFilename);
+export const exportLedgerPDF = (entries, filters, options = {}) => {
+  if (!entries?.length) return;
+  exportReportPDF(ledgerReport(entries, filters, options));
 };
 
-// 8. Excel Export
-export const exportLedgerExcel = (ledger, filters, options) => {
-  if (!ledger) return;
-
-  const isAllVendors = options.isAllVendors;
-  const summary = calculateLedgerSummary(ledger, isAllVendors);
-
-  let allColumns = [];
-  if (isAllVendors) {
-    allColumns = [
-      { key: "vendor", label: "Vendor" },
-      { key: "phone", label: "Phone" },
-      { key: "payable", label: "Payable" },
-      { key: "paid", label: "Paid" },
-      { key: "outstanding", label: "Outstanding" },
-      { key: "credit", label: "Credit" }
-    ];
-  } else {
-    allColumns = [
-      { key: "date", label: "Date" },
-      { key: "type", label: "Entry Type" },
-      { key: "details", label: "Description" },
-      { key: "work", label: "Work" },
-      { key: "debit", label: "Debit" },
-      { key: "credit", label: "Credit" },
-      { key: "balance", label: "Running Balance" }
-    ];
-  }
-
-  const activeCols = allColumns.filter(c => options.visibleColumns[c.key] !== false);
-
-  // Sheet 1: Ledger Entries
-  const dataSheet1 = ledger.map(item => {
-    const row = {};
-    activeCols.forEach(col => {
-      if (isAllVendors) {
-        switch (col.key) {
-          case "vendor": row[col.label] = item.vendorName || "—"; break;
-          case "phone": row[col.label] = item.phone || "—"; break;
-          case "payable": row[col.label] = toNumber(item.totalPayable); break;
-          case "paid": row[col.label] = toNumber(item.totalPaid); break;
-          case "outstanding": row[col.label] = toNumber(item.outstandingBalance); break;
-          case "credit": row[col.label] = toNumber(item.availableCredit); break;
-        }
-      } else {
-        switch (col.key) {
-          case "date": row[col.label] = formatDate(item.date); break;
-          case "type": row[col.label] = item.type || "—"; break;
-          case "details":
-            if (item.type === "DEBIT") {
-              row[col.label] = item.items?.map(it => it.name).join(", ") || "—";
-            } else {
-              row[col.label] = item.description || "—";
-            }
-            break;
-          case "work": row[col.label] = item.workName || "General"; break;
-          case "debit": row[col.label] = item.debit ? toNumber(item.debit) : ""; break;
-          case "credit": row[col.label] = item.credit ? toNumber(item.credit) : ""; break;
-          case "balance": row[col.label] = toNumber(item.balance); break;
-        }
-      }
-    });
-    return row;
-  });
-
-  // Sheet 2: Summary
-  const summaryData = [
-    { Metric: "Total Payable", Value: toNumber(summary.totalPayable) },
-    { Metric: "Total Paid", Value: toNumber(summary.totalPaid) },
-    { Metric: "Outstanding Balance", Value: toNumber(summary.outstandingBalance) },
-    { Metric: "Available Credit", Value: toNumber(summary.availableCredit) },
-    { Metric: "Net Balance", Value: toNumber(summary.netBalance) },
-    { Metric: "Largest Debit Value", Value: toNumber(summary.largestDebit) },
-    { Metric: "Largest Credit Value", Value: toNumber(summary.largestCredit) },
-    { Metric: "Total Ledger Entries", Value: toNumber(summary.totalLedgerEntries) }
-  ];
-
-  // Sheet 3: Applied Filters
-  const filtersData = [
-    { Filter: "Selected Vendor", Value: filters.vendorName || "All" },
-    { Filter: "From Date", Value: filters.fromDate || "Any" },
-    { Filter: "To Date", Value: filters.toDate || "Any" },
-    { Filter: "Entry Type", Value: filters.entryType || "All" },
-    { Filter: "Search Text", Value: filters.searchText || "None" }
-  ];
-
-  const ws1 = XLSX.utils.json_to_sheet(dataSheet1);
-  const ws2 = XLSX.utils.json_to_sheet(summaryData);
-  const ws3 = XLSX.utils.json_to_sheet(filtersData);
-
-  // Format cells
-  formatExcelCells(ws1, false);
-  formatExcelCells(ws2, true);
-  formatExcelCells(ws3, true);
-
-  // Freeze headers
-  ws1["!views"] = [{ state: "frozen", ySplit: 1 }];
-  ws2["!views"] = [{ state: "frozen", ySplit: 1 }];
-  ws3["!views"] = [{ state: "frozen", ySplit: 1 }];
-
-  // Bold Style
-  const boldStyle = { font: { bold: true } };
-  activeCols.forEach((col, idx) => {
-    const cellId = String.fromCharCode(65 + idx) + "1";
-    if (ws1[cellId]) ws1[cellId].s = boldStyle;
-  });
-  ["A1", "B1"].forEach(cell => {
-    if (ws2[cell]) ws2[cell].s = boldStyle;
-    if (ws3[cell]) ws3[cell].s = boldStyle;
-  });
-
-  // Auto column widths ws1
-  const ws1Widths = activeCols.map(col => {
-    let maxLength = col.label.length;
-    dataSheet1.forEach(row => {
-      const rawVal = row[col.label];
-      const valStr = rawVal !== undefined && rawVal !== null ? String(rawVal) : "";
-      let valLength = valStr.length;
-      if (typeof rawVal === "number" && (
-        col.key === "payable" || col.key === "paid" || col.key === "outstanding" || col.key === "credit" || col.key === "debit" || col.key === "balance"
-      )) {
-        valLength = formatCurrency(rawVal).length;
-      }
-      if (valLength > maxLength) maxLength = valLength;
-    });
-    return { wch: Math.max(maxLength + 3, 10) };
-  });
-  ws1["!cols"] = ws1Widths;
-
-  // Auto widths ws2 & ws3
-  const summaryKeys = ["Metric", "Value"];
-  ws2["!cols"] = summaryKeys.map(key => {
-    let maxLength = key.length;
-    summaryData.forEach(row => {
-      const rawVal = row[key];
-      const valStr = rawVal !== undefined && rawVal !== null ? String(rawVal) : "";
-      let valLength = valStr.length;
-      if (key === "Value" && typeof rawVal === "number") {
-        const metricLower = String(row.Metric || "").toLowerCase();
-        if (
-          metricLower.includes("payable") ||
-          metricLower.includes("paid") ||
-          metricLower.includes("outstanding") ||
-          metricLower.includes("credit") ||
-          metricLower.includes("balance") ||
-          metricLower.includes("transaction") ||
-          metricLower.includes("debit")
-        ) {
-          valLength = formatCurrency(rawVal).length;
-        }
-      }
-      if (valLength > maxLength) maxLength = valLength;
-    });
-    return { wch: Math.max(maxLength + 3, 10) };
-  });
-
-  const filterKeys = ["Filter", "Value"];
-  ws3["!cols"] = filterKeys.map(key => {
-    let maxLength = key.length;
-    filtersData.forEach(row => {
-      const val = row[key] ? String(row[key]) : "";
-      if (val.length > maxLength) maxLength = val.length;
-    });
-    return { wch: Math.max(maxLength + 3, 10) };
-  });
-
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, ws1, "Ledger Entries");
-  XLSX.utils.book_append_sheet(workbook, ws2, "Summary");
-  XLSX.utils.book_append_sheet(workbook, ws3, "Applied Filters");
-
-  const excelBuffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
-  const dataBlob = new Blob([excelBuffer], { type: "application/octet-stream" });
-  
-  const excelFilename = getExportFilename(filters, "xlsx");
-  saveAs(dataBlob, excelFilename);
+export const exportLedgerExcel = (entries, filters, options = {}) => {
+  if (!entries?.length) return;
+  exportReportExcel(ledgerReport(entries, filters, { ...options, groupBy: "none" }), { extraColumns: extraColumns(options.isAllVendors) });
 };
 
-// 9. CSV Export
-export const exportLedgerCSV = (ledger, options) => {
-  if (!ledger) return;
-
-  const isAllVendors = options.isAllVendors;
-  let allColumns = [];
-  if (isAllVendors) {
-    allColumns = [
-      { key: "vendor", label: "Vendor" },
-      { key: "phone", label: "Phone" },
-      { key: "payable", label: "Payable" },
-      { key: "paid", label: "Paid" },
-      { key: "outstanding", label: "Outstanding" },
-      { key: "credit", label: "Credit" }
-    ];
-  } else {
-    allColumns = [
-      { key: "date", label: "Date" },
-      { key: "type", label: "Entry Type" },
-      { key: "details", label: "Description" },
-      { key: "work", label: "Work" },
-      { key: "debit", label: "Debit" },
-      { key: "credit", label: "Credit" },
-      { key: "balance", label: "Running Balance" }
-    ];
-  }
-
-  const activeCols = allColumns.filter(c => options.visibleColumns[c.key] !== false);
-  const headers = activeCols.map(col => `"${col.label.replace(/"/g, '""')}"`).join(",");
-
-  const rows = ledger.map(item => {
-    return activeCols.map(col => {
-      let val = "";
-      if (isAllVendors) {
-        switch (col.key) {
-          case "vendor": val = item.vendorName || "—"; break;
-          case "phone": val = item.phone || "—"; break;
-          case "payable": val = toNumber(item.totalPayable); break;
-          case "paid": val = toNumber(item.totalPaid); break;
-          case "outstanding": val = toNumber(item.outstandingBalance); break;
-          case "credit": val = toNumber(item.availableCredit); break;
-        }
-      } else {
-        switch (col.key) {
-          case "date": val = formatDate(item.date); break;
-          case "type": val = item.type || "—"; break;
-          case "details":
-            if (item.type === "DEBIT") {
-              val = item.items?.map(it => it.name).join(", ") || "—";
-            } else {
-              val = item.description || "—";
-            }
-            break;
-          case "work": val = item.workName || "General"; break;
-          case "debit": val = item.debit ? toNumber(item.debit) : ""; break;
-          case "credit": val = item.credit ? toNumber(item.credit) : ""; break;
-          case "balance": val = toNumber(item.balance); break;
-        }
-      }
-      return `"${String(val).replace(/"/g, '""')}"`;
-    }).join(",");
-  });
-
-  const csvContent = [headers, ...rows].join("\n");
-  const dataBlob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csvContent], { type: "text/csv;charset=utf-8;" });
-
-  const filename = getExportFilename(options.filters, "csv");
-  saveAs(dataBlob, filename);
+export const exportLedgerCSV = (entries, filters, options = {}) => {
+  if (!entries?.length) return;
+  exportReportCSV(ledgerReport(entries, filters, { ...options, groupBy: "none" }), { extraColumns: extraColumns(options.isAllVendors) });
 };
+
+/** Returns false when the browser blocked the print window. */
+export const printLedger = (entries, filters, options = {}) => printReport(ledgerReport(entries, filters, options));

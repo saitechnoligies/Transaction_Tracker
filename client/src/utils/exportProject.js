@@ -1,65 +1,5 @@
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
-import { saveAs } from "file-saver";
-
-const toNumber = (val) => {
-  const num = Number(val);
-  return isNaN(num) ? 0 : num;
-};
-
-const formatExcelCells = (ws, isSummary = false) => {
-  if (!ws) return;
-  Object.keys(ws).forEach(key => {
-    if (key[0] === '!') return;
-    const cell = ws[key];
-    if (cell && typeof cell.v === 'number') {
-      cell.t = 'n';
-      if (isSummary) {
-        const rowNum = key.replace(/[A-Z]/g, '');
-        const metricCell = ws['A' + rowNum] || ws['Filter' + rowNum];
-        const metricName = metricCell ? String(metricCell.v).toLowerCase() : '';
-        if (
-          metricName.includes('amount') ||
-          metricName.includes('balance') ||
-          metricName.includes('value') ||
-          metricName.includes('spent') ||
-          metricName.includes('payable') ||
-          metricName.includes('paid') ||
-          metricName.includes('credit') ||
-          metricName.includes('budget') ||
-          metricName.includes('cost') ||
-          metricName.includes('spend')
-        ) {
-          cell.z = '₹#,##0.00';
-        } else {
-          cell.z = '#,##0';
-        }
-      } else {
-        const colLetter = key.replace(/[0-9]/g, '');
-        const headerCell = ws[colLetter + '1'];
-        const headerName = headerCell ? String(headerCell.v).toLowerCase() : '';
-        if (
-          headerName.includes('total') ||
-          headerName.includes('paid') ||
-          headerName.includes('balance') ||
-          headerName.includes('amount') ||
-          headerName.includes('average') ||
-          headerName.includes('value') ||
-          headerName.includes('spend') ||
-          headerName.includes('payable') ||
-          headerName.includes('credit') ||
-          headerName.includes('budget') ||
-          headerName.includes('cost')
-        ) {
-          cell.z = '₹#,##0.00';
-        } else {
-          cell.z = '#,##0';
-        }
-      }
-    }
-  });
-};
+import { round2 } from "./money";
+import { dateText, exportReportCSV, exportReportExcel, exportReportPDF, printReport, tableSheet } from "./reportKit";
 
 // Format currency
 export const formatIndianNumber = (amount) => {
@@ -93,14 +33,6 @@ export const formatDate = (dateStr) => {
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-};
-
-// Generate filename for reports based on active filters
-export const getExportFilename = (filters, ext) => {
-  const dateStr = new Date().toISOString().split("T")[0];
-  const projectPart = filters?.projectName ? `_${filters.projectName.replace(/[^a-zA-Z0-9]/g, "_")}` : "";
-  const vendorPart = filters?.vendorName ? `_${filters.vendorName.replace(/[^a-zA-Z0-9]/g, "_")}` : "";
-  return `Project_Ledger${projectPart}${vendorPart}_${dateStr}.${ext}`;
 };
 
 // Quick Date Range selector helper
@@ -227,8 +159,8 @@ export const filterLedger = (ledger, { fromDate, toDate, searchText }) => {
       const item = (l.item || "").toLowerCase();
       const vendor = (l.vendor || "").toLowerCase();
       const project = (l.project || "").toLowerCase();
-      const txId = (l.transactionId || "").toLowerCase();
-      if (!item.includes(query) && !vendor.includes(query) && !project.includes(query) && !txId.includes(query)) {
+      const ref = (l.reference || "").toLowerCase();
+      if (!item.includes(query) && !vendor.includes(query) && !project.includes(query) && !ref.includes(query)) {
         return false;
       }
     }
@@ -244,6 +176,7 @@ export const groupTransactions = (ledger) => {
     if (!map[l.transactionId]) {
       map[l.transactionId] = {
         transactionId: l.transactionId,
+        reference: l.reference || "",
         date: l.date,
         vendor: l.vendor,
         project: l.project,
@@ -282,9 +215,9 @@ export const sortTransactions = (transactions, sortKey, sortDirection) => {
     } else if (sortKey === "total") {
       valA = Number(a.total || 0);
       valB = Number(b.total || 0);
-    } else if (sortKey === "transactionId") {
-      valA = (a.transactionId || "").toLowerCase();
-      valB = (b.transactionId || "").toLowerCase();
+    } else if (sortKey === "transactionId" || sortKey === "reference") {
+      valA = (a.reference || "").toLowerCase();
+      valB = (b.reference || "").toLowerCase();
     }
 
     if (valA < valB) return sortDirection === "asc" ? -1 : 1;
@@ -359,12 +292,19 @@ export const calculateVendorSummary = (ledger, totalSpent) => {
       map[l.vendor] = {
         name: l.vendor,
         items: new Set(),
+        itemQty: {},
+        debits: new Set(),
         qty: 0,
         spent: 0,
         dates: []
       };
     }
-    if (l.item) map[l.vendor].items.add(l.item);
+    if (l.item) {
+      map[l.vendor].items.add(l.item);
+      const k = `${l.item}|${l.unit || ""}`;
+      map[l.vendor].itemQty[k] = (map[l.vendor].itemQty[k] || 0) + Number(l.quantity || 0);
+    }
+    if (l.transactionId) map[l.vendor].debits.add(String(l.transactionId));
     map[l.vendor].qty += Number(l.quantity || 0);
     map[l.vendor].spent += Number(l.spent || 0);
     if (l.date) map[l.vendor].dates.push(new Date(l.date).getTime());
@@ -375,6 +315,11 @@ export const calculateVendorSummary = (ledger, totalSpent) => {
     return {
       vendorName: v.name,
       itemsCount: v.items.size,
+      itemsSupplied: Object.entries(v.itemQty).map(([k, q]) => {
+        const [name, unit] = k.split("|");
+        return `${name} (${round2(q)}${unit ? ` ${unit}` : ""})`;
+      }),
+      debitsCount: v.debits.size,
       totalQty: v.qty,
       totalSpent: v.spent,
       averageCost: v.qty > 0 ? v.spent / v.qty : 0,
@@ -424,421 +369,132 @@ export const calculateItemSummary = (ledger, projectBudget) => {
   }));
 };
 
-// PDF Report Builder
-export const exportProjectPDF = (ledger, project, filters) => {
-  if (!ledger) return;
+/* ---------------- Exports (PDF, Excel, CSV, Print) ----------------
+ * PDF, Print and CSV export the tab on screen (Vendor summary, Item summary
+ * or Ledger details; Analytics exports the ledger). Excel holds all three as
+ * tabs, the current one first. Shares are real percentages of the spend shown.
+ */
 
-  const doc = new jsPDF({
-    orientation: "landscape",
-    unit: "mm",
-    format: "a4"
-  });
+const VIEW_TITLES = { VENDOR: "Vendor summary", ITEM: "Item summary", LEDGER: "Ledger details" };
 
-  const pw = doc.internal.pageSize.width;
-  const ph = doc.internal.pageSize.height;
-
-  // Title
-  doc.setFontSize(22);
-  doc.setTextColor(37, 99, 235);
-  doc.text("Project Cost Analytics Report", 14, 20);
-
-  // Metadata
-  doc.setFontSize(9);
-  doc.setTextColor(75, 85, 99);
-  doc.text(`Project Name: ${project.name}`, 14, 26);
-  doc.text(`Generated: ${new Date().toLocaleString()} | Prepared By: System`, 14, 31);
-
-  // Logo Shape
-  doc.setDrawColor(37, 99, 235);
-  doc.setLineWidth(0.8);
-  doc.rect(pw - 45, 14, 30, 14);
-  doc.setFontSize(8);
-  doc.setTextColor(37, 99, 235);
-  doc.text("LOGO PLACEHOLDER", pw - 43, 22);
-
-  // Line
-  doc.setDrawColor(229, 231, 235);
-  doc.line(14, 35, pw - 14, 35);
-
-  // Filters
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 39);
-  doc.setFont("helvetica", "bold");
-  doc.text("Applied Filter Metrics:", 14, 41);
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.setTextColor(75, 85, 99);
-  const filterList = [
-    `Project filter: ${project.name}`,
-    `Vendor filter: ${filters.vendorName || "All"}`,
-    `Item filter: ${filters.itemName || "All"}`,
-    `From Date: ${filters.fromDate || "Any"}`,
-    `To Date: ${filters.toDate || "Any"}`,
-    `Search Box: ${filters.searchText || "None"}`
-  ];
-  doc.text(filterList.slice(0, 3).join("   |   "), 14, 46);
-  doc.text(filterList.slice(3).join("   |   "), 14, 51);
-
-  // Project Budget Summary
-  const summary = calculateProjectSummary(ledger, project.budget);
-  const totalSpend = project.totalSpent;
-  const remaining = project.remainingBudget;
-  const util = project.budget > 0 ? (totalSpend / project.budget) * 100 : 0;
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 39);
-  doc.text("Budget Summary Analysis:", 14, 59);
-
-  const metrics = [
-    { label: "Project Budget", val: formatCurrency(project.budget) },
-    { label: "Total Spent", val: formatCurrency(totalSpend) },
-    { label: "Remaining Budget", val: formatCurrency(remaining) },
-    { label: "Utilization %", val: `${util.toFixed(1)}%` },
-    { label: "Filtered Spend", val: formatCurrency(summary.filteredSpent) },
-    { label: "Total Transactions", val: String(summary.totalTransactions) },
-    { label: "Unique Vendors", val: String(summary.uniqueVendors) },
-    { label: "Unique Items", val: String(summary.uniqueItems) }
-  ];
-
-  const colWidth = (pw - 28) / 8;
-  metrics.forEach((m, idx) => {
-    const x = 14 + idx * colWidth;
-    doc.setDrawColor(243, 244, 246);
-    doc.setFillColor(249, 250, 251);
-    doc.rect(x, 63, colWidth - 1, 15, "FD");
-
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(31, 41, 55);
-    doc.setFontSize(7.5);
-    doc.text(m.val, x + 1.5, 68);
-
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(107, 114, 128);
-    doc.setFontSize(6.5);
-    doc.text(m.label, x + 1.5, 74, { maxWidth: colWidth - 3 });
-  });
-
-  // Table 1: Vendor Summary Table
-  const vendorsSumList = calculateVendorSummary(ledger, summary.filteredSpent);
-  const vendorCols = ["Rank", "Vendor Name", "Items Supplied", "Total Quantity", "Total Spend", "Average Cost", "Last Supply Date", "Pct Spend"];
-  const vendorRows = vendorsSumList.map(v => [
-    v.rank,
-    v.vendorName,
-    v.itemsCount,
-    v.totalQty,
-    formatCurrency(v.totalSpent),
-    formatCurrency(v.averageCost),
-    formatDate(v.lastSupplyDate),
-    `${v.pctSpend.toFixed(1)}%`
-  ]);
-
-  autoTable(doc, {
-    startY: 84,
-    head: [vendorCols],
-    body: vendorRows,
-    theme: "striped",
-    headStyles: { fillColor: [37, 99, 235] },
-    styles: { fontSize: 7.5 },
-    margin: { left: 14, right: 14 },
-    didParseCell: (data) => {
-      if ([4, 5].includes(data.column.index)) {
-        data.cell.styles.halign = "right";
-      }
-    }
-  });
-
-  // Table 2: Item Summary Table
-  if (doc.lastAutoTable.finalY > ph - 40) {
-    doc.addPage();
-    doc.text("Item Summary & Ledger Details", 14, 15);
-    doc.lastAutoTable.finalY = 20;
-  }
-
-  const itemsSumList = calculateItemSummary(ledger, project.budget);
-  const itemCols = ["Item Name", "Total Quantity", "Unit", "Total Spend", "Average Cost", "Vendors", "Pct Budget"];
-  const itemRows = itemsSumList.map(it => [
-    it.itemName,
-    it.totalQty,
-    it.unit,
-    formatCurrency(it.totalSpent),
-    formatCurrency(it.averageCost),
-    it.vendorsCount,
-    `${it.pctBudget.toFixed(1)}%`
-  ]);
-
-  autoTable(doc, {
-    startY: doc.lastAutoTable.finalY + 8,
-    head: [itemCols],
-    body: itemRows,
-    theme: "striped",
-    headStyles: { fillColor: [79, 70, 229] },
-    styles: { fontSize: 7.5 },
-    margin: { left: 14, right: 14 },
-    didParseCell: (data) => {
-      if ([3, 4].includes(data.column.index)) {
-        data.cell.styles.halign = "right";
-      }
-    }
-  });
-
-  // Table 3: Ledger Details Table
-  if (doc.lastAutoTable.finalY > ph - 40) {
-    doc.addPage();
-    doc.text("Ledger Details", 14, 15);
-    doc.lastAutoTable.finalY = 20;
-  }
-
-  const ledgerCols = ["Date", "Transaction ID", "Vendor", "Items", "Total Amount"];
-  const groupedTx = groupTransactions(ledger);
-  const ledgerRows = groupedTx.map(tx => [
-    formatDate(tx.date),
-    tx.transactionId,
-    tx.vendor,
-    tx.items?.map(it => `${it.name} (${it.quantity} ${it.unit})`).join(", ") || "—",
-    formatCurrency(tx.total)
-  ]);
-
-  autoTable(doc, {
-    startY: doc.lastAutoTable.finalY + 8,
-    head: [ledgerCols],
-    body: ledgerRows,
-    theme: "striped",
-    headStyles: { fillColor: [220, 38, 38] },
-    styles: { fontSize: 7.5 },
-    margin: { left: 14, right: 14 },
-    didParseCell: (data) => {
-      if (data.column.index === 4) {
-        data.cell.styles.halign = "right";
-      }
-    }
-  });
-
-  // Add Watermark & Footer Page Numbers
-  const totalPages = doc.internal.getNumberOfPages();
-  for (let i = 1; i <= totalPages; i++) {
-    doc.setPage(i);
-    // Watermark
-    doc.saveGraphicsState();
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(26);
-    doc.setTextColor(242, 242, 242);
-    doc.text("Generated by Inventory Management System", pw / 2, ph / 2, {
-      align: "center",
-      angle: 45
-    });
-    doc.restoreGraphicsState();
-
-    // Footer
-    doc.setFontSize(8);
-    doc.setTextColor(107, 114, 128);
-    doc.text(`Page ${i} of ${totalPages}`, 14, ph - 10);
-    doc.text("Prepared By: System", pw - 14 - 30, ph - 10);
-  }
-
-  const pdfFilename = getExportFilename(filters, "pdf");
-  doc.save(pdfFilename);
-};
-
-// 9. Excel Export
-export const exportProjectExcel = (ledger, project, filters) => {
-  if (!ledger) return;
-
-  const summary = calculateProjectSummary(ledger, project.budget);
-  const totalSpent = project.totalSpent;
-  const remaining = project.remainingBudget;
-  const util = project.budget > 0 ? (totalSpent / project.budget) * 100 : 0;
-
-  // Sheet 1: Project Summary metrics
-  const summaryData = [
-    { Metric: "Project Budget", Value: toNumber(project.budget) },
-    { Metric: "Total Project Spent", Value: toNumber(totalSpent) },
-    { Metric: "Remaining Budget", Value: toNumber(remaining) },
-    { Metric: "Budget Utilization %", Value: `${util.toFixed(1)}%` },
-    { Metric: "Filtered Spend", Value: toNumber(summary.filteredSpent) },
-    { Metric: "Total Transactions", Value: toNumber(summary.totalTransactions) },
-    { Metric: "Unique Vendors", Value: toNumber(summary.uniqueVendors) },
-    { Metric: "Unique Items", Value: toNumber(summary.uniqueItems) },
-    { Metric: "Average Transaction Value", Value: toNumber(summary.averageValue) },
-    { Metric: "Largest Transaction Value", Value: toNumber(summary.largestValue) },
-    { Metric: "Lowest Transaction Value", Value: toNumber(summary.lowestValue) },
-    { Metric: "Total Quantity Purchased", Value: toNumber(summary.totalQty) }
-  ];
-
-  // Sheet 2: Vendor Summary
-  const vendorsList = calculateVendorSummary(ledger, summary.filteredSpent);
-  const dataSheet2 = vendorsList.map(v => ({
-    "Rank": toNumber(v.rank),
-    "Vendor Name": v.vendorName,
-    "Items Supplied": toNumber(v.itemsCount),
-    "Total Quantity": toNumber(v.totalQty),
-    "Total Spend": toNumber(v.totalSpent),
-    "Average Item Cost": toNumber(v.averageCost),
-    "Last Supply Date": formatDate(v.lastSupplyDate),
-    "Percentage of Total Spend": `${v.pctSpend.toFixed(1)}%`
-  }));
-
-  // Sheet 3: Item Summary
-  const itemsList = calculateItemSummary(ledger, project.budget);
-  const dataSheet3 = itemsList.map(it => ({
-    "Item Name": it.itemName,
-    "Total Quantity": toNumber(it.totalQty),
-    "Unit": it.unit,
-    "Total Spend": toNumber(it.totalSpent),
-    "Average Cost": toNumber(it.averageCost),
-    "Number of Vendors": toNumber(it.vendorsCount),
-    "Percentage of Total Budget": `${it.pctBudget.toFixed(1)}%`
-  }));
-
-  // Sheet 4: Ledger Details
-  const groupedTx = groupTransactions(ledger);
-  const dataSheet4 = groupedTx.map(tx => ({
-    "Date": formatDate(tx.date),
-    "Transaction ID": tx.transactionId,
-    "Vendor": tx.vendor,
-    "Project": tx.project,
-    "Items": tx.items?.map(it => it.name).join(", ") || "—",
-    "Quantity": tx.items?.reduce((sum, it) => sum + it.quantity, 0) || 0,
-    "Total Amount": toNumber(tx.total)
-  }));
-
-  // Sheet 5: Applied Filters
-  const filtersData = [
-    { Filter: "Selected Project", Value: project.name },
-    { Filter: "Selected Vendor", Value: filters.vendorName || "All" },
-    { Filter: "Selected Item", Value: filters.itemName || "All" },
-    { Filter: "From Date", Value: filters.fromDate || "Any" },
-    { Filter: "To Date", Value: filters.toDate || "Any" },
-    { Filter: "Search Text", Value: filters.searchText || "None" }
-  ];
-
-  const ws1 = XLSX.utils.json_to_sheet(summaryData);
-  const ws2 = XLSX.utils.json_to_sheet(dataSheet2);
-  const ws3 = XLSX.utils.json_to_sheet(dataSheet3);
-  const ws4 = XLSX.utils.json_to_sheet(dataSheet4);
-  const ws5 = XLSX.utils.json_to_sheet(filtersData);
-
-  // Format cell numbers/currencies in excel sheets
-  formatExcelCells(ws1, true);
-  formatExcelCells(ws2, false);
-  formatExcelCells(ws3, false);
-  formatExcelCells(ws4, false);
-  formatExcelCells(ws5, true);
-
-  // Freeze top rows
-  ws1["!views"] = [{ state: "frozen", ySplit: 1 }];
-  ws2["!views"] = [{ state: "frozen", ySplit: 1 }];
-  ws3["!views"] = [{ state: "frozen", ySplit: 1 }];
-  ws4["!views"] = [{ state: "frozen", ySplit: 1 }];
-  ws5["!views"] = [{ state: "frozen", ySplit: 1 }];
-
-  // Bold Style
-  const bold = { font: { bold: true } };
-  ["A1", "B1"].forEach(cell => {
-    if (ws1[cell]) ws1[cell].s = bold;
-    if (ws5[cell]) ws5[cell].s = bold;
-  });
-  ["A1", "B1", "C1", "D1", "E1", "F1", "G1", "H1"].forEach(cell => {
-    if (ws2[cell]) ws2[cell].s = bold;
-  });
-  ["A1", "B1", "C1", "D1", "E1", "F1", "G1"].forEach(cell => {
-    if (ws3[cell]) ws3[cell].s = bold;
-    if (ws4[cell]) ws4[cell].s = bold;
-  });
-
-  // Auto-size columns ws1-ws5
-  const autoWidth = (ws, data, keys) => {
-    ws["!cols"] = keys.map(key => {
-      let maxLength = String(key).length;
-      data.forEach(row => {
-        const rawVal = row[key];
-        const valStr = rawVal !== undefined && rawVal !== null ? String(rawVal) : "";
-        let valLength = valStr.length;
-        if (typeof rawVal === "number") {
-          const isCurrency = 
-            key.toLowerCase().includes("budget") ||
-            key.toLowerCase().includes("spend") ||
-            key.toLowerCase().includes("cost") ||
-            key.toLowerCase().includes("spent") ||
-            key.toLowerCase().includes("amount") ||
-            key.toLowerCase().includes("value") ||
-            (row.Metric && (
-              row.Metric.toLowerCase().includes("budget") ||
-              row.Metric.toLowerCase().includes("spent") ||
-              row.Metric.toLowerCase().includes("spend") ||
-              row.Metric.toLowerCase().includes("cost") ||
-              row.Metric.toLowerCase().includes("value")
-            ));
-          if (isCurrency) {
-            valLength = formatCurrency(rawVal).length;
-          }
-        }
-        if (valLength > maxLength) maxLength = valLength;
-      });
-      return { wch: Math.max(maxLength + 3, 10) };
-    });
+function vendorTable(ledger) {
+  const spent = round2(ledger.reduce((s, l) => s + Number(l.spent || 0), 0));
+  const rows = calculateVendorSummary(ledger, spent);
+  return {
+    rows,
+    columns: [
+      { key: "vendor", label: "Vendor", value: (v) => v.vendorName },
+      { key: "items", label: "Items supplied", value: (v) => v.itemsSupplied.join(", "), wide: true },
+      { key: "debits", label: "Debits", value: (v) => v.debitsCount },
+      { key: "last", label: "Last supply", value: (v) => dateText(v.lastSupplyDate) },
+      { key: "spent", label: "Spend", value: (v) => v.totalSpent, money: true },
+      { key: "share", label: "Share", value: (v) => (spent > 0 ? v.totalSpent / spent : 0), percent: true },
+    ],
+    totals: ["spent"],
   };
+}
 
-  autoWidth(ws1, summaryData, ["Metric", "Value"]);
-  autoWidth(ws2, dataSheet2, ["Rank", "Vendor Name", "Items Supplied", "Total Quantity", "Total Spend", "Average Item Cost", "Last Supply Date", "Percentage of Total Spend"]);
-  autoWidth(ws3, dataSheet3, ["Item Name", "Total Quantity", "Unit", "Total Spend", "Average Cost", "Number of Vendors", "Percentage of Total Budget"]);
-  autoWidth(ws4, dataSheet4, ["Date", "Transaction ID", "Vendor", "Project", "Items", "Quantity", "Total Amount"]);
-  autoWidth(ws5, filtersData, ["Filter", "Value"]);
+function itemTable(ledger) {
+  const spent = round2(ledger.reduce((s, l) => s + Number(l.spent || 0), 0));
+  const rows = calculateItemSummary(ledger, 0).sort((a, b) => b.totalSpent - a.totalSpent);
+  return {
+    rows,
+    columns: [
+      { key: "item", label: "Item", value: (it) => it.itemName },
+      { key: "qty", label: "Quantity", value: (it) => round2(it.totalQty) },
+      { key: "unit", label: "Unit", value: (it) => it.unit || "" },
+      { key: "rate", label: "Avg rate", value: (it) => round2(it.averageCost), money: true },
+      { key: "vendors", label: "Vendors", value: (it) => it.vendorsCount },
+      { key: "spent", label: "Spend", value: (it) => it.totalSpent, money: true },
+      { key: "share", label: "Share", value: (it) => (spent > 0 ? it.totalSpent / spent : 0), percent: true },
+    ],
+    totals: ["spent"],
+  };
+}
 
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, ws1, "Project Summary");
-  XLSX.utils.book_append_sheet(workbook, ws2, "Vendor Summary");
-  XLSX.utils.book_append_sheet(workbook, ws3, "Item Summary");
-  XLSX.utils.book_append_sheet(workbook, ws4, "Ledger Details");
-  XLSX.utils.book_append_sheet(workbook, ws5, "Applied Filters");
-
-  const excelBuffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
-  const dataBlob = new Blob([excelBuffer], { type: "application/octet-stream" });
-  
-  const excelFilename = getExportFilename(filters, "xlsx");
-  saveAs(dataBlob, excelFilename);
-};
-
-// 10. CSV Export
-export const exportProjectCSV = (ledger, options) => {
-  if (!ledger) return;
-
-  const groupedTx = groupTransactions(ledger);
-  const activeCols = options.visibleColumns;
-
-  const allColumns = [
-    { key: "date", label: "Date" },
-    { key: "transactionId", label: "Transaction ID" },
-    { key: "vendor", label: "Vendor" },
-    { key: "project", label: "Project" },
-    { key: "items", label: "Item(s)" },
-    { key: "qty", label: "Quantity" },
-    { key: "total", label: "Total Amount" }
+function ledgerTable(ledger, { visibleColumns = {}, allProjects = true } = {}) {
+  const all = [
+    { key: "date", label: "Date", value: (tx) => dateText(tx.date) },
+    { key: "transactionId", label: "Reference", value: (tx) => tx.reference || "—" },
+    { key: "vendor", label: "Vendor", value: (tx) => tx.vendor || "—" },
+    ...(allProjects ? [{ key: "project", label: "Work", value: (tx) => tx.project || "—", wide: true }] : []),
+    {
+      key: "items",
+      label: "Items",
+      value: (tx) => tx.items.map((it) => `${it.name} (${round2(it.quantity)}${it.unit ? ` ${it.unit}` : ""})`).join(", "),
+      wide: true,
+    },
+    { key: "total", label: "Amount", value: (tx) => tx.total, money: true },
   ];
+  let columns = all.filter((c) => visibleColumns[c.key] !== false);
+  if (!columns.length) columns = all;
+  const rows = groupTransactions(ledger).sort((a, b) => new Date(b.date) - new Date(a.date));
+  return { rows, columns, totals: columns.some((c) => c.key === "total") ? ["total"] : [] };
+}
 
-  const cols = allColumns.filter(c => activeCols[c.key] !== false);
-  const headers = cols.map(c => `"${c.label.replace(/"/g, '""')}"`).join(",");
+function projectReport(view, ledger, project, filters = {}, options = {}) {
+  const v = VIEW_TITLES[view] ? view : "LEDGER";
+  const allProjects = !filters.projectName;
+  const tables = {
+    VENDOR: () => vendorTable(ledger),
+    ITEM: () => itemTable(ledger),
+    LEDGER: () => ledgerTable(ledger, { ...options, allProjects }),
+  };
+  const t = tables[v]();
+  const shown = round2(ledger.reduce((s, l) => s + Number(l.spent || 0), 0));
+  const name = project.name || "All projects";
+  return {
+    view: v,
+    tables,
+    spec: {
+      title: `Project ledger · ${VIEW_TITLES[v]}`,
+      sheetName: VIEW_TITLES[v],
+      subtitle: name,
+      fileBase: `Project_Ledger_${name}_${VIEW_TITLES[v]}`,
+      dateRange: filters,
+      filters: [
+        ["Project", name],
+        ["Vendor", filters.vendorName || "All"],
+        ["Item", filters.itemName || "All"],
+        ["From", filters.fromDate || "Any"],
+        ["To", filters.toDate || "Any"],
+        ...(filters.searchText ? [["Search", `"${filters.searchText}"`]] : []),
+      ],
+      stats: [
+        { label: "Work value", value: project.budget || 0, money: true },
+        { label: "Spent", value: project.totalSpent || 0, money: true },
+        { label: "Remaining", value: project.remainingBudget || 0, money: true },
+        { label: "Spend shown", value: shown, money: true },
+      ],
+      columns: t.columns,
+      rows: t.rows,
+      totals: t.totals,
+    },
+  };
+}
 
-  const rows = groupedTx.map(tx => {
-    return cols.map(c => {
-      let val = "";
-      switch (c.key) {
-        case "date": val = formatDate(tx.date); break;
-        case "transactionId": val = tx.transactionId; break;
-        case "vendor": val = tx.vendor; break;
-        case "project": val = tx.project; break;
-        case "items": val = tx.items?.map(it => it.name).join(", ") || "—"; break;
-        case "qty": val = tx.items?.reduce((sum, it) => sum + it.quantity, 0) || 0; break;
-        case "total": val = toNumber(tx.total); break;
-      }
-      return `"${String(val).replace(/"/g, '""')}"`;
-    }).join(",");
-  });
-
-  const csvContent = [headers, ...rows].join("\n");
-  const dataBlob = new Blob([new Uint8Array([0xEF, 0xBB, 0xBF]), csvContent], { type: "text/csv;charset=utf-8;" });
-
-  const filename = getExportFilename(options.filters, "csv");
-  saveAs(dataBlob, filename);
+export const exportProjectPDF = (view, ledger, project, filters, options) => {
+  if (!ledger?.length) return;
+  exportReportPDF(projectReport(view, ledger, project, filters, options).spec);
 };
+
+export const exportProjectExcel = (view, ledger, project, filters, options) => {
+  if (!ledger?.length) return;
+  const r = projectReport(view, ledger, project, filters, options);
+  const extraSheets = Object.keys(VIEW_TITLES)
+    .filter((k) => k !== r.view)
+    .map((k) => {
+      const t = r.tables[k]();
+      return tableSheet(VIEW_TITLES[k], t.columns, t.rows, t.totals);
+    });
+  exportReportExcel({ ...r.spec, fileBase: `Project_Ledger_${project.name || "All projects"}` }, { extraSheets });
+};
+
+export const exportProjectCSV = (view, ledger, project, filters, options) => {
+  if (!ledger?.length) return;
+  exportReportCSV(projectReport(view, ledger, project, filters, options).spec);
+};
+
+/** Returns false when the browser blocked the print window. */
+export const printProject = (view, ledger, project, filters, options) =>
+  printReport(projectReport(view, ledger, project, filters, options).spec);

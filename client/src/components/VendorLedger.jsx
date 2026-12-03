@@ -15,6 +15,9 @@ import {
   exportLedgerPDF,
   exportLedgerExcel,
   exportLedgerCSV,
+  printLedger,
+  LEDGER_COLUMN_LABELS,
+  ENTRY_LABELS,
 } from "../utils/exportLedger";
 
 // Recharts imports
@@ -71,6 +74,7 @@ function VendorLedger() {
   }, [vendorId]);
 
   const [isAllVendors, setIsAllVendors] = useState(false);
+  const [openingBalance, setOpeningBalance] = useState(0);
   const [, setSummary] = useState({
     totalPayable: 0,
     totalPaid: 0,
@@ -132,6 +136,7 @@ function VendorLedger() {
       if (vendorId === "ALL") {
         const res = await axiosInstance.get("/ledger/vendors");
         setIsAllVendors(true);
+        setOpeningBalance(0);
         setLedger(res.data.vendors || []);
         setSummary({
           totalPayable: Number(res.data.summary.totalPayable || 0),
@@ -143,6 +148,7 @@ function VendorLedger() {
           params,
         });
         setIsAllVendors(false);
+        setOpeningBalance(Number(res.data.summary?.openingBalance || 0));
         setLedger(res.data.ledger || []);
         setSummary({
           totalPayable: Number(res.data.summary.totalPayable || 0),
@@ -176,8 +182,8 @@ function VendorLedger() {
 
   // Rich Ledger Summaries
   const richSummary = useMemo(() => {
-    return calculateLedgerSummary(filteredLedger, isAllVendors);
-  }, [filteredLedger, isAllVendors]);
+    return calculateLedgerSummary(filteredLedger, isAllVendors, openingBalance);
+  }, [filteredLedger, isAllVendors, openingBalance]);
 
   // Sorted Ledger list
   const sortedLedger = useMemo(() => {
@@ -375,229 +381,23 @@ function VendorLedger() {
     return <Icon className={`ml-1 inline h-3 w-3 align-[-1px] ${sortKey === key ? "" : "opacity-40"}`} />;
   };
 
-  // Print Function
+  const exportOptions = () => ({ visibleColumns, isAllVendors, groupBy, openingBalance, scope: exportScope });
   const handlePrint = () => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      alert("Please allow pop-ups to print the report.");
-      return;
-    }
-
-    const colSpanCount =
-      Object.values(visibleColumns).filter((v) => v).length + 1;
-
-    const html = `
-      <html>
-        <head>
-          <title>Vendor Ledger Report</title>
-          <style>
-            body { font-family: sans-serif; color: #1f2937; padding: 20px; }
-            h1 { color: #2563eb; margin: 0 0 5px 0; }
-            .meta { color: #4b5563; font-size: 11px; margin-bottom: 20px; }
-            .filters { font-size: 11px; background: #f3f4f6; padding: 10px; border-radius: 8px; margin-bottom: 20px; }
-            .metrics { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
-            .metric-card { flex: 1; min-width: 100px; border: 1px solid #e5e7eb; padding: 8px; border-radius: 8px; background: #fafafa; }
-            .metric-card p { font-size: 9px; color: #6b7280; margin: 0; text-transform: uppercase; }
-            .metric-card h3 { font-size: 14px; margin: 4px 0 0 0; color: #111827; }
-            table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 11px; }
-            th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; }
-            th { background-color: #f3f4f6; }
-            .text-right { text-align: right; }
-            .text-center { text-align: center; }
-            .bold { font-weight: bold; }
-          </style>
-        </head>
-        <body>
-          <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-            <div>
-              <h1>Vendor Ledger Report</h1>
-              <div class="meta">
-                Company: TransactionTracker Inc. | Generated: ${new Date().toLocaleString()}
-              </div>
-            </div>
-            <div style="border: 2px solid #2563eb; padding: 4px 8px; font-size: 9px; color: #2563eb; font-weight: bold;">
-              LOGO PLACEHOLDER
-            </div>
-          </div>
-
-          <div class="filters">
-            <strong>Applied Filters:</strong><br/>
-            Vendor: ${activeFiltersForExport.vendorName} | 
-            From Date: ${activeFiltersForExport.fromDate || "Any"} | 
-            To Date: ${activeFiltersForExport.toDate || "Any"} | 
-            Entry Type: ${activeFiltersForExport.entryType} | 
-            Search: ${activeFiltersForExport.searchText || "None"}
-          </div>
-
-          <div class="metrics">
-            <div class="metric-card">
-              <p>Total Payable</p>
-              <h3>${formatCurrency(richSummary.totalPayable)}</h3>
-            </div>
-            <div class="metric-card">
-              <p>Total Paid</p>
-              <h3>${formatCurrency(richSummary.totalPaid)}</h3>
-            </div>
-            <div class="metric-card">
-              <p>Outstanding</p>
-              <h3>${formatCurrency(richSummary.outstandingBalance)}</h3>
-            </div>
-            <div class="metric-card">
-              <p>Credit Avail</p>
-              <h3>${formatCurrency(richSummary.availableCredit)}</h3>
-            </div>
-            <div class="metric-card">
-              <p>Net Balance</p>
-              <h3>${formatCurrency(richSummary.netBalance)}</h3>
-            </div>
-          </div>
-
-          <table>
-            <thead>
-              <tr>
-                ${
-                  isAllVendors
-                    ? `
-                  ${visibleColumns.vendor ? "<th>Vendor</th>" : ""}
-                  ${visibleColumns.phone ? "<th>Phone</th>" : ""}
-                  ${visibleColumns.payable ? '<th class="text-right">Payable</th>' : ""}
-                  ${visibleColumns.paid ? '<th class="text-right">Paid</th>' : ""}
-                  ${visibleColumns.outstanding ? '<th class="text-right">Outstanding</th>' : ""}
-                  ${visibleColumns.credit ? '<th class="text-right">Credit</th>' : ""}
-                `
-                    : `
-                  ${visibleColumns.date ? "<th>Date</th>" : ""}
-                  ${visibleColumns.type ? "<th>Type</th>" : ""}
-                  ${visibleColumns.details ? "<th>Description</th>" : ""}
-                  ${visibleColumns.work ? "<th>Work</th>" : ""}
-                  ${visibleColumns.debit ? '<th class="text-right">Debit</th>' : ""}
-                  ${visibleColumns.credit ? '<th class="text-right">Credit</th>' : ""}
-                  ${visibleColumns.balance ? '<th class="text-right">Balance</th>' : ""}
-                `
-                }
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                groupBy !== "none" && !isAllVendors
-                  ? `
-                ${groupedLedgerList
-                  .map(
-                    (group) => `
-                  <tr style="font-weight: bold; background: #eff6ff;">
-                    <td colspan="${colSpanCount}">Group: ${group.name}</td>
-                  </tr>
-                  ${group.entries
-                    .map(
-                      (l) => `
-                    <tr>
-                      ${visibleColumns.date ? `<td>${formatDate(l.date)}</td>` : ""}
-                      ${visibleColumns.type ? `<td>${l.type}</td>` : ""}
-                      ${visibleColumns.details ? `<td>${l.type === "DEBIT" ? l.items?.map((it) => it.name).join(", ") || "—" : l.description || "—"}</td>` : ""}
-                      ${visibleColumns.work ? `<td>${l.workName || "General"}</td>` : ""}
-                      ${visibleColumns.debit ? `<td class="text-right">${l.debit ? formatCurrency(l.debit) : "—"}</td>` : ""}
-                      ${visibleColumns.credit ? `<td class="text-right">${l.credit ? formatCurrency(l.credit) : "—"}</td>` : ""}
-                      ${visibleColumns.balance ? `<td class="text-right">${formatCurrency(l.balance)}</td>` : ""}
-                    </tr>
-                  `,
-                    )
-                    .join("")}
-                  <tr style="font-weight: bold; background: #f3f4f6;">
-                    <td colspan="${(visibleColumns.date ? 1 : 0) + (visibleColumns.type ? 1 : 0) + (visibleColumns.details ? 1 : 0) + (visibleColumns.work ? 1 : 0) - 1}">Subtotal</td>
-                    ${visibleColumns.debit ? `<td class="text-right">${formatCurrency(group.debitSubtotal)}</td>` : ""}
-                    ${visibleColumns.credit ? `<td class="text-right">${formatCurrency(group.creditSubtotal)}</td>` : ""}
-                    ${visibleColumns.balance ? `<td></td>` : ""}
-                  </tr>
-                `,
-                  )
-                  .join("")}
-              `
-                  : `
-                ${sortedTransactions
-                  .map(
-                    (item) => `
-                  <tr>
-                    ${
-                      isAllVendors
-                        ? `
-                      ${visibleColumns.vendor ? `<td>${item.vendorName}</td>` : ""}
-                      ${visibleColumns.phone ? `<td>${item.phone || "—"}</td>` : ""}
-                      ${visibleColumns.payable ? `<td class="text-right text-red-600">${formatCurrency(item.totalPayable)}</td>` : ""}
-                      ${visibleColumns.paid ? `<td class="text-right text-green-600">${formatCurrency(item.totalPaid)}</td>` : ""}
-                      ${visibleColumns.outstanding ? `<td class="text-right font-semibold">${formatCurrency(item.outstandingBalance)}</td>` : ""}
-                      ${visibleColumns.credit ? `<td class="text-right text-blue-600">${formatCurrency(item.availableCredit)}</td>` : ""}
-                    `
-                        : `
-                      ${visibleColumns.date ? `<td>${formatDate(item.date)}</td>` : ""}
-                      ${visibleColumns.type ? `<td>${item.type}</td>` : ""}
-                      ${visibleColumns.details ? `<td>${item.type === "DEBIT" ? item.items?.map((it) => it.name).join(", ") || "—" : item.description || "—"}</td>` : ""}
-                      ${visibleColumns.work ? `<td>${item.workName || "General"}</td>` : ""}
-                      ${visibleColumns.debit ? `<td class="text-right text-red-600">${item.debit ? formatCurrency(item.debit) : "—"}</td>` : ""}
-                      ${visibleColumns.credit ? `<td class="text-right text-green-600">${item.credit ? formatCurrency(item.credit) : "—"}</td>` : ""}
-                      ${visibleColumns.balance ? `<td class="text-right font-semibold">${formatCurrency(item.balance)}</td>` : ""}
-                    `
-                    }
-                  </tr>
-                `,
-                  )
-                  .join("")}
-              `
-              }
-            </tbody>
-            <tfoot>
-              <tr style="font-weight: bold; background: #fafafa;">
-                ${
-                  isAllVendors
-                    ? `
-                  <td colspan="${(visibleColumns.vendor ? 1 : 0) + (visibleColumns.phone ? 1 : 0) - 1}">Totals</td>
-                  ${visibleColumns.payable ? `<td class="text-right">${formatCurrency(richSummary.totalPayable)}</td>` : ""}
-                  ${visibleColumns.paid ? `<td class="text-right">${formatCurrency(richSummary.totalPaid)}</td>` : ""}
-                  ${visibleColumns.outstanding ? `<td class="text-right">${formatCurrency(richSummary.outstandingBalance)}</td>` : ""}
-                  ${visibleColumns.credit ? `<td class="text-right">${formatCurrency(richSummary.availableCredit)}</td>` : ""}
-                `
-                    : `
-                  <td colspan="${(visibleColumns.date ? 1 : 0) + (visibleColumns.type ? 1 : 0) + (visibleColumns.details ? 1 : 0) + (visibleColumns.work ? 1 : 0) - 1}">Grand Totals</td>
-                  ${visibleColumns.debit ? `<td class="text-right">${formatCurrency(richSummary.totalPayable)}</td>` : ""}
-                  ${visibleColumns.credit ? `<td class="text-right">${formatCurrency(richSummary.totalPaid)}</td>` : ""}
-                  ${visibleColumns.balance ? `<td class="text-right">${formatCurrency(richSummary.netBalance)}</td>` : ""}
-                `
-                }
-              </tr>
-            </tfoot>
-          </table>
-
-          <div style="margin-top: 30px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between;">
-            <span>Prepared By: System</span>
-            <span>Watermark: Generated by Inventory Management System</span>
-          </div>
-
-          <script>
-            window.onload = function() {
-              window.print();
-              window.onafterprint = function() {
-                window.close();
-              }
-            }
-          </script>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(html);
-    printWindow.document.close();
+    if (!printLedger(getExportDataset(), activeFiltersForExport, exportOptions())) alert("Please allow pop-ups to print the report.");
   };
 
   // Memoized lists used for prints / normal lookups
   const sortedTransactions = sortedLedger;
 
-  const ALL_COLS = ["vendor", "phone", "payable", "paid", "outstanding"];
-  const SINGLE_COLS = ["date", "type", "details", "work", "debit", "credit", "balance"];
-  const columnLabels = Object.fromEntries(
-    (isAllVendors ? ALL_COLS : SINGLE_COLS)
-      .filter((k) => k in visibleColumns)
-      .map((k) => [k, k.charAt(0).toUpperCase() + k.slice(1)]),
-  );
+  const columnLabels = isAllVendors ? LEDGER_COLUMN_LABELS.all : LEDGER_COLUMN_LABELS.single;
   const noRows = sortedLedger.length === 0;
+  const labelSpan = ["date", "type", "details", "work"].filter((k) => visibleColumns[k]).length;
+  const labelSpanAll = ["vendor", "phone"].filter((k) => visibleColumns[k]).length;
+  const singleColCount = labelSpan + ["debit", "credit", "balance"].filter((k) => visibleColumns[k]).length;
+  // The opening balance sits at the oldest end of the list.
+  const showOpeningRow =
+    !isAllVendors && !!filters.fromDate && groupBy === "none" &&
+    (sortKey === "date" && sortDirection === "desc" ? page === totalPages : page === 1);
 
   return (
     <div className="page">
@@ -609,9 +409,9 @@ function VendorLedger() {
             <ColumnsMenu columns={columnLabels} visible={visibleColumns} onToggle={toggleColumnVisibility} />
             <ExportMenu
               disabled={noRows}
-              onPDF={() => exportLedgerPDF(getExportDataset(), activeFiltersForExport, { visibleColumns, isAllVendors, groupBy })}
-              onExcel={() => exportLedgerExcel(getExportDataset(), activeFiltersForExport, { visibleColumns, isAllVendors })}
-              onCSV={() => exportLedgerCSV(getExportDataset(), { visibleColumns, filters: activeFiltersForExport, isAllVendors })}
+              onPDF={() => exportLedgerPDF(getExportDataset(), activeFiltersForExport, exportOptions())}
+              onExcel={() => exportLedgerExcel(getExportDataset(), activeFiltersForExport, exportOptions())}
+              onCSV={() => exportLedgerCSV(getExportDataset(), activeFiltersForExport, exportOptions())}
               onPrint={handlePrint}
             >
               <label className="block text-xs text-gray-500 dark:text-gray-400">
@@ -935,7 +735,7 @@ function VendorLedger() {
                             className="cursor-pointer select-none text-right"
                             onClick={() => handleSort("credit")}
                           >
-                            Credit{renderSortIcon("credit")}
+                            Advance{renderSortIcon("credit")}
                           </th>
                         )}
                       </tr>
@@ -983,16 +783,11 @@ function VendorLedger() {
 
                     <tfoot className="bg-gray-50 dark:bg-gray-800/50 border-t dark:border-gray-800 font-bold sticky-footer">
                       <tr>
-                        <td
-                          className="p-3 text-gray-500 dark:text-gray-400"
-                          colSpan={
-                            (visibleColumns.vendor ? 1 : 0) +
-                            (visibleColumns.phone ? 1 : 0) -
-                            1
-                          }
-                        >
-                          Totals
-                        </td>
+                        {labelSpanAll > 0 && (
+                          <td className="p-3 text-gray-500 dark:text-gray-400" colSpan={labelSpanAll}>
+                            Totals
+                          </td>
+                        )}
                         {visibleColumns.payable && (
                           <td className="p-3 text-right text-red-700 text-base">
                             {formatCurrency(richSummary.totalPayable)}
@@ -1077,14 +872,10 @@ function VendorLedger() {
                             <React.Fragment key={groupIdx}>
                               <tr className="bg-blue-50/70 dark:bg-blue-900/30 font-bold border-t dark:border-gray-800">
                                 <td
-                                  colSpan={
-                                    Object.values(visibleColumns).filter(
-                                      (v) => v,
-                                    ).length
-                                  }
+                                  colSpan={singleColCount}
                                   className="p-2.5 text-blue-700 dark:text-blue-300 text-xs"
                                 >
-                                  Group Scope: {group.name}
+                                  {group.name}
                                 </td>
                               </tr>
                               {group.entries.map((l, idx) => (
@@ -1102,7 +893,7 @@ function VendorLedger() {
                                       <span
                                         className={`px-2 py-0.5 rounded text-xs font-semibold ${l.type === "DEBIT" ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}
                                       >
-                                        {l.type}
+                                        {ENTRY_LABELS[l.type] || l.type}
                                       </span>
                                     </td>
                                   )}
@@ -1147,15 +938,22 @@ function VendorLedger() {
                                           )}
                                         </div>
                                       ) : (
-                                        <span className="font-medium text-green-700 dark:text-green-400">
-                                          {l.description}
-                                        </span>
+                                        <>
+                                          <span className="font-medium text-green-700 dark:text-green-400">
+                                            {l.description}
+                                          </span>
+                                          {(l.reference || l.receiptNo) && (
+                                            <p className="muted text-xs">
+                                              {[l.reference && `Ref ${l.reference}`, l.receiptNo && `Receipt #${l.receiptNo}`, l.isInstant && "Instant"].filter(Boolean).join(" · ")}
+                                            </p>
+                                          )}
+                                        </>
                                       )}
                                     </td>
                                   )}
                                   {visibleColumns.work && (
                                     <td className="p-3 text-gray-600 dark:text-gray-400 truncate max-w-xs">
-                                      {l.workName || "General"}
+                                      {l.type === "DEBIT" ? l.workName || "—" : "—"}
                                     </td>
                                   )}
                                   {visibleColumns.debit && (
@@ -1178,18 +976,11 @@ function VendorLedger() {
                                 </tr>
                               ))}
                               <tr className="bg-gray-50 dark:bg-gray-800/30 font-semibold border-t dark:border-gray-800 text-xs">
-                                <td
-                                  className="p-2.5"
-                                  colSpan={
-                                    (visibleColumns.date ? 1 : 0) +
-                                    (visibleColumns.type ? 1 : 0) +
-                                    (visibleColumns.details ? 1 : 0) +
-                                    (visibleColumns.work ? 1 : 0) -
-                                    1
-                                  }
-                                >
-                                  Subtotal
-                                </td>
+                                {labelSpan > 0 && (
+                                  <td className="p-2.5" colSpan={labelSpan}>
+                                    Subtotal
+                                  </td>
+                                )}
                                 {visibleColumns.debit && (
                                   <td className="p-2.5 text-right text-red-700">
                                     {formatCurrency(group.debitSubtotal)}
@@ -1204,7 +995,22 @@ function VendorLedger() {
                               </tr>
                             </React.Fragment>
                           ))
-                        : paginatedLedger.map((l, idx) => (
+                        : (sortKey === "date" && sortDirection === "desc"
+                            ? paginatedLedger.concat(showOpeningRow ? [{ opening: true }] : [])
+                            : (showOpeningRow ? [{ opening: true }] : []).concat(paginatedLedger)).map((l, idx) => l.opening ? (
+                            <tr key="opening" className="bg-gray-50 italic dark:bg-gray-800/40">
+                              {labelSpan > 0 && (
+                                <td className="p-3 text-gray-600 dark:text-gray-300" colSpan={labelSpan}>
+                                  Opening balance before {formatDate(filters.fromDate)}
+                                </td>
+                              )}
+                              {visibleColumns.debit && <td />}
+                              {visibleColumns.credit && <td />}
+                              {visibleColumns.balance && (
+                                <td className="p-3 text-right font-semibold text-gray-900 dark:text-white">{formatCurrency(openingBalance)}</td>
+                              )}
+                            </tr>
+                          ) : (
                             <tr
                               key={idx}
                               className="hover:bg-gray-50/50 dark:hover:bg-gray-700/50 bg-white dark:bg-gray-900 transition align-top"
@@ -1219,7 +1025,7 @@ function VendorLedger() {
                                   <span
                                     className={`px-2 py-0.5 rounded text-xs font-semibold ${l.type === "DEBIT" ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}
                                   >
-                                    {l.type}
+                                    {ENTRY_LABELS[l.type] || l.type}
                                   </span>
                                 </td>
                               )}
@@ -1263,15 +1069,22 @@ function VendorLedger() {
                                       )}
                                     </div>
                                   ) : (
-                                    <span className="font-medium text-green-700 dark:text-green-400">
-                                      {l.description}
-                                    </span>
+                                    <>
+                                      <span className="font-medium text-green-700 dark:text-green-400">
+                                        {l.description}
+                                      </span>
+                                      {(l.reference || l.receiptNo) && (
+                                        <p className="muted text-xs">
+                                          {[l.reference && `Ref ${l.reference}`, l.receiptNo && `Receipt #${l.receiptNo}`, l.isInstant && "Instant"].filter(Boolean).join(" · ")}
+                                        </p>
+                                      )}
+                                    </>
                                   )}
                                 </td>
                               )}
                               {visibleColumns.work && (
                                 <td className="p-3 text-gray-600 dark:text-gray-400 truncate max-w-xs">
-                                  {l.workName || "General"}
+                                  {l.type === "DEBIT" ? l.workName || "—" : "—"}
                                 </td>
                               )}
                               {visibleColumns.debit && (
@@ -1295,18 +1108,11 @@ function VendorLedger() {
 
                     <tfoot className="bg-gray-50 dark:bg-gray-800/50 border-t dark:border-gray-800 font-bold sticky-footer">
                       <tr>
-                        <td
-                          className="p-3 text-gray-500 dark:text-gray-400"
-                          colSpan={
-                            (visibleColumns.date ? 1 : 0) +
-                            (visibleColumns.type ? 1 : 0) +
-                            (visibleColumns.details ? 1 : 0) +
-                            (visibleColumns.work ? 1 : 0) -
-                            1
-                          }
-                        >
-                          Totals
-                        </td>
+                        {labelSpan > 0 && (
+                          <td className="p-3 text-gray-500 dark:text-gray-400" colSpan={labelSpan}>
+                            {openingBalance && filters.fromDate ? "Totals · closing balance" : "Totals"}
+                          </td>
+                        )}
                         {visibleColumns.debit && (
                           <td className="p-3 text-right text-red-700 text-base">
                             {formatCurrency(richSummary.totalPayable)}
@@ -1382,7 +1188,7 @@ function VendorLedger() {
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold ${l.type === "DEBIT" ? "bg-red-50 text-red-700" : "bg-green-50 text-green-700"}`}
                           >
-                            {l.type}
+                            {ENTRY_LABELS[l.type] || l.type}
                           </span>
                           <span className="font-semibold text-gray-900 dark:text-white">
                             Bal: {formatCurrency(l.balance)}
@@ -1402,7 +1208,7 @@ function VendorLedger() {
                               </p>
                             )}
                             <p className="text-xs text-gray-500">
-                              Work: {l.workName || "General"}
+                              Work: {l.type === "DEBIT" ? l.workName || "—" : "—"}
                             </p>
                           </div>
                         ) : (

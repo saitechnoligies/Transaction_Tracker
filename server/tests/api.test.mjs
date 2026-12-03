@@ -83,6 +83,60 @@ after(async () => {
   await replSet?.stop();
 });
 
+/* ------------------------------------------------------------------ */
+/* Ledgers                                                            */
+/* ------------------------------------------------------------------ */
+
+test("vendor ledger with a From date carries the opening balance", async () => {
+  const vendor = await makeVendor();
+  const tender = await makeTender();
+  await createDebit({ tender, vendor, items: [line(1000)], date: "2026-01-10" });
+  await pay(vendor, 400, "2026-02-01");
+  await createDebit({ tender, vendor, items: [line(500)], date: "2026-03-01" });
+  await pay(vendor, 1500, "2026-03-20");
+
+  const all = await api("GET", `/ledger/vendor/${vendor._id}`);
+  assert.equal(all.status, 200);
+  assert.equal(all.data.summary.openingBalance, 0);
+  assert.deepEqual(all.data.ledger.map((e) => e.balance), [1000, 600, 1100, -400]);
+  assert.equal(all.data.summary.availableCredit, 400, "paid ahead is kept as advance");
+
+  const r = await api("GET", `/ledger/vendor/${vendor._id}?from=2026-02-15`);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.summary.openingBalance, 600, "owed before the From date");
+  assert.deepEqual(r.data.ledger.map((e) => e.balance), [1100, -400], "running balance continues from it");
+  assert.equal(r.data.summary.totalPayable, 500);
+  assert.equal(r.data.summary.totalPaid, 1500);
+  assert.equal(r.data.summary.closingBalance, -400);
+  assert.equal(r.data.summary.outstandingBalance, 0);
+  assert.equal(r.data.summary.availableCredit, 400);
+
+  const payment = r.data.ledger.find((e) => e.type === "CREDIT");
+  assert.equal(payment.description, "Payment (Bank transfer)");
+  assert.match(payment.receiptNo, /^[0-9A-F]{8}$/);
+});
+
+test("project ledger includes completed tenders but not archived ones", async () => {
+  const vendor = await makeVendor();
+  const done = await makeTender();
+  const archived = await makeTender();
+  await createDebit({ tender: done, vendor, items: [line(700)], extra: { referenceNumber: "INV-9" } });
+  await createDebit({ tender: archived, vendor, items: [line(300)] });
+  assert.equal((await api("PATCH", `/tender/${done._id}/complete`)).status, 200);
+  assert.equal((await api("PATCH", `/tender/${archived._id}/archive`)).status, 200);
+
+  const one = await api("GET", `/ledger/project?tenderId=${done._id}`);
+  assert.equal(one.status, 200);
+  assert.equal(one.data.ledger.length, 1, "completed tender still has its ledger");
+  assert.equal(one.data.ledger[0].reference, "INV-9");
+  assert.equal(one.data.project.name, done.workName);
+
+  const all = await api("GET", "/ledger/project");
+  const ids = new Set(all.data.ledger.map((l) => l.project));
+  assert.ok(ids.has(done.workName));
+  assert.ok(!ids.has(archived.workName), "archived tender stays out");
+});
+
 /* ---------------- Helpers ---------------- */
 
 async function api(method, url, body, user = "user_1") {
