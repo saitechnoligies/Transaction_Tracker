@@ -1,5 +1,5 @@
 // src/components/ProtectedRoute.jsx
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "../auth/clerk";
 import { Navigate } from "react-router-dom";
 
 export default function ProtectedRoute({ children }) {

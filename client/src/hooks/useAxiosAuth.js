@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "../auth/clerk";
 import { setupInterceptors } from "../apis/axiosInstance";
 
 const useAxiosAuth = () => {

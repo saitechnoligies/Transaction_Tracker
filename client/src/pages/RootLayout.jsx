@@ -1,6 +1,7 @@
 import { Suspense, useState } from "react";
 import { Outlet } from "react-router-dom";
-import { UserButton } from "@clerk/clerk-react";
+import { IS_DEMO, UserButton } from "../auth/clerk";
+import DemoBanner from "../demo/DemoBanner";
 import { Menu, Moon, Sun } from "lucide-react";
 import Sidebar from "../components/Sidebar";
 import useTheme from "../hooks/useTheme";
@@ -50,6 +51,7 @@ function RootLayout() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
+        {IS_DEMO && <DemoBanner />}
         {/* Top bar */}
         <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 sm:px-6 dark:border-gray-800 dark:bg-gray-900">
           <button

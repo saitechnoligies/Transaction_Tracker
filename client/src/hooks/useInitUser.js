@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth } from "../auth/clerk";
 import { useUser } from "../contexts/user/useUser";
 import axiosInstance from "../apis/axiosInstance";
 
