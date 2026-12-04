@@ -1,4 +1,4 @@
-import { SignUp } from "@clerk/clerk-react";
+import { SignUp } from "../auth/clerk";
 import AuthLayout from "./AuthLayout";
 
 export default function SignUpPage() {

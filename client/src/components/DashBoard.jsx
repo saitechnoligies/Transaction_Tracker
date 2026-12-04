@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownCircle, ArrowUpCircle, FileText, Plus, Users } from "lucide-react";
-import { useUser } from "@clerk/clerk-react";
+import { useUser } from "../auth/clerk";
 import toast from "react-hot-toast";
 import axiosInstance from "../apis/axiosInstance";
 import { Amount, Card, EmptyState, PageHeader, Skeleton, StatCard, StatusBadge } from "./ui";
